@@ -47,13 +47,31 @@ export default {
     emptyBody:
       'No Vallejo, Citadel, or Army Painter catalog has been imported. Invented names, references, or colors are not shown.',
   },
+  auth: {
+    loginTitle: 'Sign in',
+    loginBody:
+      'MiniatureLab is a personal app. Only the authorized Google account can sign in. Access opens in the system browser, not in an embedded web view.',
+    googleButton: 'Continue with Google',
+    callbackTitle: 'Completing sign-in',
+    callbackBody: 'We are finishing Google sign-in.',
+    callbackError: 'Sign-in could not be completed.',
+  },
   profile: {
     title: 'Profile',
-    emptyTitle: 'The account is not available yet',
+    emptyTitle: 'Supabase is not available in this environment',
     emptyBody:
       'Google sign-in and Supabase will be configured in a later phase. There is no simulated session.',
-    supabaseMissing: 'Supabase is not configured in this environment.',
+    supabaseMissing: 'Supabase is not configured in this environment. There is no simulated session.',
     supabasePresent: 'Public Supabase variables are present, but authentication is not implemented yet.',
+    accountTitle: 'Your account',
+    displayName: 'Display name',
+    saveProfile: 'Save profile',
+    saved: 'Profile saved.',
+    signOut: 'Sign out',
+    deleteAccount: 'Delete account',
+    deleteConfirm:
+      'Your profile, private data, and files will be deleted. This action cannot be undone.',
+    cancel: 'Cancel',
     language: 'Language',
     spanish: 'Español',
     english: 'English',

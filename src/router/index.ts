@@ -1,6 +1,9 @@
 import { createRouter, createWebHistory } from '@ionic/vue-router';
 import type { RouteRecordRaw } from 'vue-router';
 
+import { isPublicAuthPath } from '@/config/authRedirect';
+import { isSupabaseConfigured } from '@/config/publicEnv';
+import { useAuthStore } from '@/stores/auth';
 import TabsPage from '@/views/TabsPage.vue';
 
 export const TAB_PATHS = [
@@ -15,6 +18,16 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/',
     redirect: '/tabs/explore',
+  },
+  {
+    path: '/login',
+    name: 'login',
+    component: () => import('@/views/LoginPage.vue'),
+  },
+  {
+    path: '/auth/callback',
+    name: 'auth-callback',
+    component: () => import('@/views/AuthCallbackPage.vue'),
   },
   {
     path: '/tabs/',
@@ -61,6 +74,27 @@ const routes: RouteRecordRaw[] = [
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes,
+});
+
+router.beforeEach(async (to) => {
+  if (!isSupabaseConfigured()) {
+    return true;
+  }
+
+  const authStore = useAuthStore();
+  if (!authStore.ready) {
+    await authStore.initialize();
+  }
+
+  if (authStore.isAuthenticated && to.path === '/login') {
+    return '/tabs/profile';
+  }
+
+  if (!authStore.isAuthenticated && !isPublicAuthPath(to.path)) {
+    return '/login';
+  }
+
+  return true;
 });
 
 export default router;

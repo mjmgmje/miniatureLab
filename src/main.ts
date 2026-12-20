@@ -6,6 +6,7 @@ import App from './App.vue';
 import { i18n } from './i18n';
 import { setupNativeChrome } from './native/setupNativeChrome';
 import router from './router';
+import { useAuthStore } from './stores/auth';
 
 import '@ionic/vue/css/core.css';
 import '@ionic/vue/css/normalize.css';
@@ -22,9 +23,11 @@ import '@ionic/vue/css/palettes/dark.always.css';
 import './theme/variables.css';
 import './theme/app.css';
 
-const app = createApp(App).use(IonicVue).use(createPinia()).use(router).use(i18n);
+const pinia = createPinia();
+const app = createApp(App).use(IonicVue).use(pinia).use(router).use(i18n);
 
 router.isReady().then(async () => {
   await setupNativeChrome();
+  await useAuthStore().initialize();
   app.mount('#app');
 });
