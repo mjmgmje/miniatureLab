@@ -1,0 +1,286 @@
+import { optionalText } from '@/domain/customMiniature';
+import {
+  isPaintStatus,
+  type CatalogPaint,
+  type PaintStatus,
+  type UserPaint,
+} from '@/domain/paint';
+import { requireClient, requireUserId } from '@/services/requireClient';
+
+interface NestedBrand {
+  name: string;
+}
+
+interface NestedRange {
+  name: string;
+}
+
+interface NestedCatalogPaint {
+  id: string;
+  name: string;
+  reference: string | null;
+  paint_type: string | null;
+  hex_approx: string | null;
+  paint_brands: NestedBrand | NestedBrand[] | null;
+  paint_ranges: NestedRange | NestedRange[] | null;
+}
+
+interface UserPaintRow {
+  id: string;
+  user_id: string;
+  paint_id: string | null;
+  manual_brand: string | null;
+  manual_name: string | null;
+  manual_reference: string | null;
+  manual_hex: string | null;
+  status: string;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+  paints: NestedCatalogPaint | NestedCatalogPaint[] | null;
+}
+
+interface CatalogPaintRow {
+  id: string;
+  name: string;
+  reference: string | null;
+  paint_type: string | null;
+  hex_approx: string | null;
+  paint_brands: NestedBrand | NestedBrand[] | null;
+  paint_ranges: NestedRange | NestedRange[] | null;
+}
+
+const USER_PAINT_SELECT = `
+  id, user_id, paint_id, manual_brand, manual_name, manual_reference, manual_hex,
+  status, notes, created_at, updated_at,
+  paints (
+    id, name, reference, paint_type, hex_approx,
+    paint_brands ( name ),
+    paint_ranges ( name )
+  )
+`;
+
+function firstRelation<T>(value: T | T[] | null | undefined): T | null {
+  if (!value) {
+    return null;
+  }
+  return Array.isArray(value) ? (value[0] ?? null) : value;
+}
+
+function mapUserPaint(row: UserPaintRow): UserPaint {
+  const catalog = firstRelation(row.paints);
+  const brand = firstRelation(catalog?.paint_brands);
+  const range = firstRelation(catalog?.paint_ranges);
+  const status: PaintStatus = isPaintStatus(row.status) ? row.status : 'available';
+
+  return {
+    id: row.id,
+    userId: row.user_id,
+    paintId: row.paint_id,
+    manualBrand: row.manual_brand,
+    manualName: row.manual_name,
+    manualReference: row.manual_reference,
+    manualHex: row.manual_hex,
+    status,
+    notes: row.notes,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    catalogName: catalog?.name ?? null,
+    catalogReference: catalog?.reference ?? null,
+    catalogType: catalog?.paint_type ?? null,
+    catalogHex: catalog?.hex_approx ?? null,
+    catalogBrand: brand?.name ?? null,
+    catalogRange: range?.name ?? null,
+  };
+}
+
+function mapCatalogPaint(row: CatalogPaintRow): CatalogPaint {
+  return {
+    id: row.id,
+    name: row.name,
+    reference: row.reference,
+    paintType: row.paint_type,
+    hexApprox: row.hex_approx,
+    brandName: firstRelation(row.paint_brands)?.name ?? '',
+    rangeName: firstRelation(row.paint_ranges)?.name ?? null,
+  };
+}
+
+export async function listUserPaints(): Promise<UserPaint[]> {
+  const supabase = requireClient();
+  const { data, error } = await supabase
+    .from('user_paints')
+    .select(USER_PAINT_SELECT)
+    .order('updated_at', { ascending: false });
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return ((data ?? []) as UserPaintRow[]).map(mapUserPaint);
+}
+
+export async function getUserPaint(id: string): Promise<UserPaint | null> {
+  const supabase = requireClient();
+  const { data, error } = await supabase
+    .from('user_paints')
+    .select(USER_PAINT_SELECT)
+    .eq('id', id)
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return data ? mapUserPaint(data as UserPaintRow) : null;
+}
+
+export async function listCatalogPaints(): Promise<CatalogPaint[]> {
+  const supabase = requireClient();
+  const pageSize = 1000;
+  const rows: CatalogPaintRow[] = [];
+
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await supabase
+      .from('paints')
+      .select(`
+        id, name, reference, paint_type, hex_approx,
+        paint_brands ( name ),
+        paint_ranges ( name )
+      `)
+      .order('name', { ascending: true })
+      .range(from, from + pageSize - 1);
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    const page = (data ?? []) as CatalogPaintRow[];
+    rows.push(...page);
+    if (page.length < pageSize) {
+      break;
+    }
+  }
+
+  return rows.map(mapCatalogPaint);
+}
+
+export async function createManualPaint(input: {
+  name: string;
+  brand: string;
+  reference: string;
+  hex: string;
+  status: PaintStatus;
+  notes: string;
+}): Promise<UserPaint> {
+  const supabase = requireClient();
+  const userId = await requireUserId();
+  const { data, error } = await supabase
+    .from('user_paints')
+    .insert({
+      user_id: userId,
+      paint_id: null,
+      manual_name: input.name.trim(),
+      manual_brand: optionalText(input.brand),
+      manual_reference: optionalText(input.reference),
+      manual_hex: optionalText(input.hex),
+      status: input.status,
+      notes: optionalText(input.notes),
+    })
+    .select(USER_PAINT_SELECT)
+    .single();
+
+  if (error || !data) {
+    throw new Error(error?.message ?? 'No se pudo guardar la pintura.');
+  }
+
+  return mapUserPaint(data as UserPaintRow);
+}
+
+export async function addCatalogPaint(paintId: string): Promise<UserPaint> {
+  const supabase = requireClient();
+  const userId = await requireUserId();
+  const existing = await supabase
+    .from('user_paints')
+    .select(USER_PAINT_SELECT)
+    .eq('paint_id', paintId)
+    .maybeSingle();
+
+  if (existing.error) {
+    throw new Error(existing.error.message);
+  }
+  if (existing.data) {
+    return mapUserPaint(existing.data as UserPaintRow);
+  }
+
+  const { data, error } = await supabase
+    .from('user_paints')
+    .insert({
+      user_id: userId,
+      paint_id: paintId,
+      status: 'available',
+    })
+    .select(USER_PAINT_SELECT)
+    .single();
+
+  if (error || !data) {
+    throw new Error(error?.message ?? 'No se pudo añadir la pintura del catálogo.');
+  }
+
+  return mapUserPaint(data as UserPaintRow);
+}
+
+export async function updateUserPaint(
+  id: string,
+  patch: {
+    manualName?: string | null;
+    manualBrand?: string | null;
+    manualReference?: string | null;
+    manualHex?: string | null;
+    status?: PaintStatus;
+    notes?: string | null;
+  },
+): Promise<UserPaint> {
+  const supabase = requireClient();
+  const payload: Record<string, string | null> = {};
+
+  if (patch.manualName !== undefined) {
+    payload.manual_name = optionalText(patch.manualName);
+  }
+  if (patch.manualBrand !== undefined) {
+    payload.manual_brand = optionalText(patch.manualBrand);
+  }
+  if (patch.manualReference !== undefined) {
+    payload.manual_reference = optionalText(patch.manualReference);
+  }
+  if (patch.manualHex !== undefined) {
+    payload.manual_hex = optionalText(patch.manualHex);
+  }
+  if (patch.status !== undefined) {
+    payload.status = patch.status;
+  }
+  if (patch.notes !== undefined) {
+    payload.notes = optionalText(patch.notes);
+  }
+
+  const { data, error } = await supabase
+    .from('user_paints')
+    .update(payload)
+    .eq('id', id)
+    .select(USER_PAINT_SELECT)
+    .single();
+
+  if (error || !data) {
+    throw new Error(error?.message ?? 'No se pudo actualizar la pintura.');
+  }
+
+  return mapUserPaint(data as UserPaintRow);
+}
+
+export async function deleteUserPaint(id: string): Promise<void> {
+  const supabase = requireClient();
+  const { error } = await supabase.from('user_paints').delete().eq('id', id);
+  if (error) {
+    throw new Error(error.message);
+  }
+}

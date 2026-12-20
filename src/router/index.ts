@@ -89,6 +89,21 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/PaintsPage.vue'),
       },
       {
+        path: 'paints/new',
+        name: 'paint-new',
+        component: () => import('@/views/PaintFormPage.vue'),
+      },
+      {
+        path: 'paints/catalog',
+        name: 'paint-catalog',
+        component: () => import('@/views/PaintCatalogPage.vue'),
+      },
+      {
+        path: 'paints/:id',
+        name: 'paint-detail',
+        component: () => import('@/views/PaintDetailPage.vue'),
+      },
+      {
         path: 'profile',
         name: 'profile',
         component: () => import('@/views/ProfilePage.vue'),

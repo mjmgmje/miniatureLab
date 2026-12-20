@@ -38,4 +38,10 @@ export default [
       globals: globals.vitest,
     },
   },
+  {
+    files: ['scripts/**/*.mjs'],
+    rules: {
+      'no-console': 'off',
+    },
+  },
 ];

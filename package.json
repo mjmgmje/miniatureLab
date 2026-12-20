@@ -13,7 +13,8 @@
     "lint": "eslint --max-warnings 0",
     "typecheck": "vue-tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "sync:paints": "node scripts/sync-paint-catalog.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.7.1",
