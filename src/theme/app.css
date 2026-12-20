@@ -226,6 +226,10 @@ ion-item {
   padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 16px;
 }
 
+.ml-header.is-compact {
+  padding-bottom: 12px;
+}
+
 .ml-header-brand-row {
   display: flex;
   align-items: center;
@@ -241,12 +245,116 @@ ion-item {
   margin-top: 14px;
 }
 
-.ml-header h1 {
+.ml-header h1,
+.ml-page-title-row h1 {
   margin: 0;
   font-size: 1.85rem;
   line-height: 1.15;
   font-weight: 700;
   color: var(--ml-chrome-text);
+}
+
+.ml-page-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ml-page-title-row h1 {
+  color: var(--ml-text);
+}
+
+.ml-profile-hero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  border: 0;
+  padding: 4px 0 8px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+}
+
+.ml-profile-hero strong {
+  display: block;
+  font-size: 1.2rem;
+}
+
+.ml-profile-hero .ml-muted {
+  display: block;
+  margin-top: 2px;
+}
+
+.ml-avatar {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #c9a6d4;
+  color: #fff;
+  font-size: 1.15rem;
+  font-weight: 700;
+  flex: 0 0 auto;
+}
+
+.ml-profile-section {
+  margin: 8px 0 0;
+  color: var(--ml-text-muted);
+  font-size: 0.95rem;
+}
+
+.ml-settings {
+  overflow: hidden;
+}
+
+.ml-settings-row {
+  display: grid;
+  grid-template-columns: 22px 1fr auto 18px;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 14px;
+  border: 0;
+  border-top: 1px solid var(--ml-border);
+  background: transparent;
+  color: var(--ml-text);
+  font: inherit;
+  text-align: left;
+}
+
+.ml-settings-row:first-child {
+  border-top: 0;
+}
+
+.ml-settings-row.is-plain {
+  grid-template-columns: 1fr auto 18px;
+  border: 1px solid var(--ml-border);
+  border-radius: 16px;
+  background: var(--ml-surface);
+}
+
+.ml-settings-row ion-icon {
+  font-size: 20px;
+  color: #c9a6d4;
+}
+
+.ml-settings-value {
+  color: var(--ml-text-muted);
+}
+
+.ml-settings-row.is-signout,
+.ml-settings-row.is-signout ion-icon {
+  color: #d4a24a;
+}
+
+.ml-profile-delete {
+  justify-self: start;
+  margin-top: 4px;
 }
 
 .ml-header-subtitle {
@@ -417,6 +525,21 @@ ion-item {
 .ml-collection-card h2 {
   margin: 0;
   font-size: 1rem;
+}
+
+.ml-catalog-card {
+  display: grid;
+  gap: 10px;
+  padding: 0 12px 12px;
+}
+
+.ml-catalog-card .ml-collection-card {
+  padding: 10px 0 0;
+}
+
+.ml-section-title {
+  margin: 4px 0 0;
+  font-size: 1.05rem;
 }
 
 .ml-collection-card p {

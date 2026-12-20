@@ -43,6 +43,11 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/ExplorePage.vue'),
       },
       {
+        path: 'explore/:id',
+        name: 'catalog-detail',
+        component: () => import('@/views/CatalogDetailPage.vue'),
+      },
+      {
         path: 'collection',
         name: 'collection',
         component: () => import('@/views/CollectionPage.vue'),
@@ -56,6 +61,11 @@ const routes: RouteRecordRaw[] = [
         path: 'collection/catalog',
         name: 'catalog-add',
         component: () => import('@/views/CatalogAddPage.vue'),
+      },
+      {
+        path: 'collection/catalog/:id',
+        name: 'catalog-add-detail',
+        component: () => import('@/views/CatalogDetailPage.vue'),
       },
       {
         path: 'collection/projects',
@@ -122,6 +132,11 @@ const routes: RouteRecordRaw[] = [
         path: 'profile',
         name: 'profile',
         component: () => import('@/views/ProfilePage.vue'),
+      },
+      {
+        path: 'profile/brands',
+        name: 'profile-brands',
+        component: () => import('@/views/PaintBrandsPage.vue'),
       },
     ],
   },

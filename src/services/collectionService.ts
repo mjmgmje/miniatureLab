@@ -156,6 +156,7 @@ export async function addCatalogMiniature(input: {
   snapshotName: string;
   snapshotFaction: string | null;
   customName?: string;
+  projectId?: string | null;
 }): Promise<CollectionItem> {
   const supabase = requireClient();
   const userId = await requireUserId();
@@ -167,6 +168,7 @@ export async function addCatalogMiniature(input: {
       custom_name: optionalText(input.customName),
       snapshot_name: input.snapshotName,
       snapshot_faction: optionalText(input.snapshotFaction),
+      project_id: input.projectId ?? null,
       status: 'unassembled',
     })
     .select(COLLECTION_SELECT)
@@ -367,9 +369,13 @@ export async function addMiniaturePhoto(miniatureId: string, file: File): Promis
 export async function resolveItemImageUrl(item: CollectionItem): Promise<string | null> {
   if (item.customImagePath) {
     const custom = await createPrivateSignedUrl(item.customImagePath);
-    if (custom) return custom;
+    if (custom) {
+      return custom;
+    }
   }
-  if (!item.catalogMiniatureId) return null;
+  if (!item.catalogMiniatureId) {
+    return null;
+  }
   return resolveCatalogImageUrl(await listCatalogAssets(item.catalogMiniatureId));
 }
 
@@ -413,12 +419,22 @@ export async function listCatalogAssets(catalogMiniatureId: string): Promise<Cat
 }
 
 export async function resolveCatalogImageUrl(assets: CatalogAsset[]): Promise<string | null> {
-  const references = assets.filter(asset => asset.kind === 'reference_image');
+  const references = assets.filter((asset) => asset.kind === 'reference_image');
   for (const asset of references) {
     if (asset.storagePath?.startsWith('miniset/')) {
       const signed = await createCatalogSignedUrl(asset.storagePath);
-      if (signed) return signed;
+      if (signed) {
+        return signed;
+      }
+    } else if (asset.storagePath) {
+      const signed = await createPrivateSignedUrl(asset.storagePath);
+      if (signed) {
+        return signed;
+      }
+    }
+    if (asset.externalUrl?.trim()) {
+      return asset.externalUrl;
     }
   }
-  return references.find(asset => Boolean(asset.externalUrl))?.externalUrl ?? null;
+  return null;
 }

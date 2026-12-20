@@ -81,40 +81,100 @@
         </div>
       </section>
 
-      <section class="ml-surface ml-form ion-padding">
-        <h2>{{ t('projects.miniatures') }}</h2>
-        <p v-if="members.length === 0" class="ml-note">{{ t('projects.noMiniatures') }}</p>
-        <article v-for="item in members" :key="item.id" class="ml-stack">
-          <router-link :to="`/tabs/collection/${item.id}`">
-            {{ collectionDisplayName(item, locale) }} · {{ t(`status.${item.status}`) }}
+      <section class="ml-stack">
+        <h2 class="ml-section-title">{{ t('projects.miniatures') }}</h2>
+        <EmptyState
+          v-if="members.length === 0"
+          :show-chip="false"
+          :title="t('projects.noMiniatures')"
+          :body="t('projects.noMiniaturesBody')"
+        />
+        <article
+          v-for="item in members"
+          :key="item.id"
+          class="ml-surface ml-catalog-card"
+        >
+          <router-link class="ml-collection-card" :to="`/tabs/collection/${item.id}`">
+            <img
+              v-if="collectionStore.imageUrls[item.id]"
+              class="ml-thumb"
+              :src="collectionStore.imageUrls[item.id]"
+              :alt="collectionDisplayName(item, locale)"
+            >
+            <div v-else class="ml-thumb ml-thumb-fallback">{{ t(`status.${item.status}`) }}</div>
+            <div>
+              <h2>{{ collectionDisplayName(item, locale) }}</h2>
+              <p class="ml-muted">{{ t(`status.${item.status}`) }}</p>
+            </div>
+            <ion-icon class="ml-chevron" :icon="chevronForwardOutline" />
           </router-link>
-          <ion-button fill="outline" size="small" @click="onRemove(item.id)">
+          <button
+            class="ml-text-button"
+            type="button"
+            :disabled="busy"
+            @click="onRemove(item.id)"
+          >
             {{ t('projects.removeMiniature') }}
+          </button>
+        </article>
+      </section>
+
+      <section class="ml-stack">
+        <h2 class="ml-section-title">{{ t('projects.addMiniature') }}</h2>
+        <div class="ml-search-row is-single">
+          <label class="ml-search">
+            <ion-icon :icon="searchOutline" aria-hidden="true" />
+            <input
+              :value="addQuery"
+              type="search"
+              :placeholder="t('collection.searchPlaceholder')"
+              :aria-label="t('collection.searchPlaceholder')"
+              @input="addQuery = ($event.target as HTMLInputElement).value"
+            >
+          </label>
+        </div>
+        <EmptyState
+          v-if="availableMiniatures.length === 0"
+          :show-chip="false"
+          :title="t('projects.noneAvailable')"
+          :body="t('projects.noneAvailableBody')"
+        />
+        <EmptyState
+          v-else-if="visibleAvailable.length === 0"
+          :show-chip="false"
+          :title="t('collection.emptyFilteredTitle')"
+          :body="t('collection.emptyFilteredBody')"
+        />
+        <article
+          v-for="item in visibleAvailable"
+          :key="`add-${item.id}`"
+          class="ml-surface ml-catalog-card"
+        >
+          <router-link class="ml-collection-card" :to="`/tabs/collection/${item.id}`">
+            <img
+              v-if="collectionStore.imageUrls[item.id]"
+              class="ml-thumb"
+              :src="collectionStore.imageUrls[item.id]"
+              :alt="collectionDisplayName(item, locale)"
+            >
+            <div v-else class="ml-thumb ml-thumb-fallback">{{ t(`status.${item.status}`) }}</div>
+            <div>
+              <h2>{{ collectionDisplayName(item, locale) }}</h2>
+              <p class="ml-muted">
+                {{ t(`status.${item.status}`) }}
+                <span v-if="item.projectName"> · {{ item.projectName }}</span>
+              </p>
+            </div>
+            <ion-icon class="ml-chevron" :icon="chevronForwardOutline" />
+          </router-link>
+          <ion-button
+            color="primary"
+            :disabled="busy"
+            @click="onAdd(item.id)"
+          >
+            {{ t('projects.addToProject') }}
           </ion-button>
         </article>
-        <ion-select
-          :label="t('projects.addMiniature')"
-          label-placement="stacked"
-          :value="selectedMiniature"
-          interface="popover"
-          @ion-change="selectedMiniature = String($event.detail.value ?? '')"
-        >
-          <ion-select-option value="">{{ t('common.none') }}</ion-select-option>
-          <ion-select-option
-            v-for="item in availableMiniatures"
-            :key="item.id"
-            :value="item.id"
-          >
-            {{ collectionDisplayName(item, locale) }}
-          </ion-select-option>
-        </ion-select>
-        <ion-button
-          fill="outline"
-          :disabled="!selectedMiniature || busy"
-          @click="onAdd"
-        >
-          {{ t('projects.addMiniature') }}
-        </ion-button>
       </section>
     </template>
 
@@ -132,12 +192,14 @@
 import {
   IonAlert,
   IonButton,
+  IonIcon,
   IonInput,
   IonSelect,
   IonSelectOption,
   IonTextarea,
   onIonViewWillEnter,
 } from '@ionic/vue';
+import { chevronForwardOutline, searchOutline } from 'ionicons/icons';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
@@ -171,7 +233,7 @@ const name = ref('');
 const description = ref('');
 const gameId = ref('');
 const factionId = ref('');
-const selectedMiniature = ref('');
+const addQuery = ref('');
 const message = ref<string | null>(null);
 const confirmDelete = ref(false);
 
@@ -183,6 +245,15 @@ const finished = computed(() => finishedCount(members.value));
 const availableMiniatures = computed(() =>
   projectsStore.collection.filter((item) => item.projectId !== project.value?.id),
 );
+const visibleAvailable = computed(() => {
+  const query = addQuery.value.trim().toLocaleLowerCase(locale.value);
+  if (!query) {
+    return availableMiniatures.value;
+  }
+  return availableMiniatures.value.filter((item) =>
+    collectionDisplayName(item, locale.value).toLocaleLowerCase(locale.value).includes(query),
+  );
+});
 const visibleFactions = computed(() =>
   collectionStore.factions.filter((faction) => !gameId.value || faction.gameId === gameId.value),
 );
@@ -267,14 +338,14 @@ async function onCover(event: Event): Promise<void> {
   }
 }
 
-async function onAdd(): Promise<void> {
-  if (!project.value || !selectedMiniature.value) {
+async function onAdd(miniatureId: string): Promise<void> {
+  if (!project.value) {
     return;
   }
   busy.value = true;
   try {
-    await projectsStore.setMembership(selectedMiniature.value, project.value.id);
-    selectedMiniature.value = '';
+    await projectsStore.setMembership(miniatureId, project.value.id);
+    await collectionStore.refresh();
   } catch (error) {
     message.value = error instanceof Error ? error.message : t('projects.missing');
   } finally {
@@ -286,6 +357,7 @@ async function onRemove(miniatureId: string): Promise<void> {
   busy.value = true;
   try {
     await projectsStore.setMembership(miniatureId, null);
+    await collectionStore.refresh();
   } catch (error) {
     message.value = error instanceof Error ? error.message : t('projects.missing');
   } finally {

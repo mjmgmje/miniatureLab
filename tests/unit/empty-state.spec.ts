@@ -17,7 +17,7 @@ describe('EmptyState', () => {
       },
     });
 
-    expect(wrapper.text()).toContain('El catálogo aún no está disponible');
+    expect(wrapper.text()).toContain('El catálogo está vacío');
     expect(wrapper.text()).toContain('no muestra datos de ejemplo');
     expect(wrapper.text()).not.toMatch(/Stormcast|Citadel|Mephiston|Abaddon/i);
   });
