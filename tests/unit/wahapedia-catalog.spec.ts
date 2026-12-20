@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { describe, expect, it, vi } from 'vitest';
+
 import { listCatalogMiniatures } from '@/services/catalogLookupService';
 
 const { range, query } = vi.hoisted(() => {

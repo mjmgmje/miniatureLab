@@ -1,4 +1,5 @@
 import type { CatalogFactionRef, CatalogGameRef } from '@/domain/collection';
+import { resolveCatalogImageUrl } from '@/services/collectionService';
 import { requireClient } from '@/services/requireClient';
 
 export interface CatalogMiniatureOption {
@@ -80,6 +81,62 @@ export async function listFactions(): Promise<CatalogFactionRef[]> {
     nameEs: row.name_es,
     nameEn: row.name_en,
   }));
+}
+
+export async function listCatalogImageUrls(): Promise<Record<string, string>> {
+  const supabase = requireClient();
+  const { data, error } = await supabase
+    .from('catalog_assets')
+    .select('id, catalog_miniature_id, kind, storage_path, external_url')
+    .eq('kind', 'reference_image')
+    .eq('is_available', true);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  const grouped = new Map<string, {
+    id: string;
+    kind: 'reference_image';
+    storagePath: string | null;
+    externalUrl: string | null;
+  }[]>();
+
+  for (const row of (data ?? []) as {
+    id: string;
+    catalog_miniature_id: string | null;
+    kind: string;
+    storage_path: string | null;
+    external_url: string | null;
+  }[]) {
+    if (!row.catalog_miniature_id) {
+      continue;
+    }
+    const current = grouped.get(row.catalog_miniature_id) ?? [];
+    current.push({
+      id: row.id,
+      kind: 'reference_image',
+      storagePath: row.storage_path,
+      externalUrl: row.external_url,
+    });
+    grouped.set(row.catalog_miniature_id, current);
+  }
+
+  const urls: Record<string, string> = {};
+  await Promise.all(
+    [...grouped.entries()].map(async ([miniatureId, assets]) => {
+      const url = await resolveCatalogImageUrl(assets);
+      if (url) {
+        urls[miniatureId] = url;
+      }
+    }),
+  );
+  return urls;
+}
+
+export async function getCatalogMiniature(id: string): Promise<CatalogMiniatureOption | null> {
+  const entries = await listCatalogMiniatures();
+  return entries.find((entry) => entry.id === id) ?? null;
 }
 
 export async function listCatalogMiniatures(): Promise<CatalogMiniatureOption[]> {

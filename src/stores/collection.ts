@@ -13,6 +13,7 @@ import type { CatalogFactionRef, CatalogGameRef,
   CollectionSort,
   CollectionStatus } from '@/domain/collection';
 import {
+  listCatalogImageUrls,
   listCatalogMiniatures,
   listFactions,
   listGames,
@@ -40,6 +41,7 @@ export const useCollectionStore = defineStore('collection', () => {
   const games = ref<CatalogGameRef[]>([]);
   const factions = ref<CatalogFactionRef[]>([]);
   const catalog = ref<CatalogMiniatureOption[]>([]);
+  const catalogImageUrls = ref<Record<string, string>>({});
   const catalogLoading = ref(false);
   const catalogError = ref<string | null>(null);
   const filters = ref<CollectionFilters>({ ...DEFAULT_COLLECTION_FILTERS });
@@ -64,24 +66,30 @@ export const useCollectionStore = defineStore('collection', () => {
       games.value = [];
       factions.value = [];
       catalog.value = [];
+      catalogImageUrls.value = {};
       return;
     }
 
-    const [nextGames, nextFactions] = await Promise.all([
+    const [nextGames, nextFactions, nextCatalog, nextCatalogImages] = await Promise.all([
       listGames(),
       listFactions(),
+      listCatalogMiniatures(),
+      listCatalogImageUrls(),
     ]);
     games.value = nextGames;
     factions.value = nextFactions;
+    catalog.value = nextCatalog;
+    catalogImageUrls.value = nextCatalogImages;
   }
 
   async function refreshCatalog(): Promise<void> {
-    if (!configured.value || catalogLoading.value) return;
+    if (!configured.value || catalogLoading.value) {
+      return;
+    }
     catalogLoading.value = true;
     catalogError.value = null;
     try {
       await refreshLookups();
-      catalog.value = await listCatalogMiniatures();
     } catch (error) {
       catalogError.value = error instanceof Error ? error.message : 'No se pudo cargar el catálogo.';
     } finally {
@@ -121,12 +129,17 @@ export const useCollectionStore = defineStore('collection', () => {
     return getCollectionItem(id);
   }
 
-  async function addFromCatalog(option: CatalogMiniatureOption, customName?: string): Promise<CollectionItem> {
+  async function addFromCatalog(
+    option: CatalogMiniatureOption,
+    customName?: string,
+    projectId?: string | null,
+  ): Promise<CollectionItem> {
     const created = await addCatalogMiniature({
       catalogMiniatureId: option.id,
       snapshotName: option.nameEs?.trim() || option.nameEn,
       snapshotFaction: option.factionNameEs?.trim() || option.factionNameEn,
       customName,
+      projectId,
     });
     await refresh();
     return created;
@@ -193,6 +206,7 @@ export const useCollectionStore = defineStore('collection', () => {
     games,
     factions,
     catalog,
+    catalogImageUrls,
     catalogLoading,
     catalogError,
     refreshCatalog,
@@ -212,4 +226,3 @@ export const useCollectionStore = defineStore('collection', () => {
     setSort,
   };
 });
-

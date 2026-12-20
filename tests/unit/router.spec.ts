@@ -17,6 +17,8 @@ describe('router', () => {
     expect(paths).toContain('/tabs/collection/projects');
     expect(paths).toContain('/tabs/collection/custom/new');
     expect(paths).toContain('/tabs/collection/catalog');
+    expect(paths).toContain('/tabs/explore/:id');
+    expect(paths).toContain('/tabs/collection/catalog/:id');
     expect(paths).toContain('/tabs/collection/projects/new');
     expect(paths).toContain('/tabs/collection/:id');
     expect(paths).toContain('/tabs/collection/projects/:id');
@@ -25,6 +27,7 @@ describe('router', () => {
     expect(paths).toContain('/tabs/paints/:id');
     expect(paths).toContain('/tabs/lab/recipes/:id');
     expect(paths).toContain('/tabs/lab/:id');
+    expect(paths).toContain('/tabs/profile/brands');
   });
 
   it('expone login y el callback de OAuth', () => {

@@ -72,4 +72,4 @@ npx cap add android
 
 ## Fuera de esta fase
 
-No se ha importado Wahapedia, BSData ni warhammer.com. El catálogo de miniaturas sigue vacío. El catálogo de pinturas se carga desde Paint Commons (CC0) con Vallejo, Citadel y Army Painter; no hay nombres ni colores inventados. Los esquemas se pueden escribir a mano o generar con IA desde el servidor.
+Explorar y Añadir desde el catálogo muestran las miniaturas reales de `catalog_miniatures`, con búsqueda, filtros y ficha. La app no inventa nombres ni imágenes. El catálogo de pinturas se carga desde Paint Commons (CC0) con Vallejo, Citadel y Army Painter; no hay nombres ni colores inventados. Los esquemas se pueden escribir a mano o generar con IA desde el servidor.

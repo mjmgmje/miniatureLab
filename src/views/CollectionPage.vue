@@ -56,7 +56,10 @@
         :title="t('collection.emptyTitle')"
         :body="t('collection.emptyBody')"
       >
-        <ion-button color="primary" router-link="/tabs/collection/custom/new">
+        <ion-button color="primary" router-link="/tabs/collection/catalog">
+          {{ t('collection.addFromCatalog') }}
+        </ion-button>
+        <ion-button fill="outline" router-link="/tabs/collection/custom/new">
           {{ t('collection.addCustom') }}
         </ion-button>
       </EmptyState>
