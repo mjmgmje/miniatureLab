@@ -15,4 +15,10 @@ describe('router', () => {
     }
     expect(paths).toContain('/tabs/collection/projects');
   });
+
+  it('expone login y el callback de OAuth', () => {
+    const paths = router.getRoutes().map((route) => route.path);
+    expect(paths).toContain('/login');
+    expect(paths).toContain('/auth/callback');
+  });
 });
