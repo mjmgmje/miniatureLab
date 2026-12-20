@@ -19,5 +19,11 @@ describe('icono', () => {
     const brand = readFileSync(path.join(root, 'src/components/BrandMark.vue'), 'utf8');
     expect(brand).toContain('src="/icon.jpg"');
     expect(brand).not.toContain('>ML<');
+
+    const appPage = readFileSync(path.join(root, 'src/components/AppPage.vue'), 'utf8');
+    expect(appPage).not.toContain('BrandMark');
+
+    const login = readFileSync(path.join(root, 'src/views/LoginPage.vue'), 'utf8');
+    expect(login).toContain('BrandMark');
   });
 });

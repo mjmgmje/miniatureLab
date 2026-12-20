@@ -15,7 +15,6 @@
         </ion-toolbar>
       </ion-header>
       <div class="ml-page ml-stack">
-        <BrandMark />
         <slot />
       </div>
     </ion-content>
@@ -33,8 +32,6 @@ import {
   IonToolbar,
 } from '@ionic/vue';
 import { useI18n } from 'vue-i18n';
-
-import BrandMark from '@/components/BrandMark.vue';
 
 withDefaults(
   defineProps<{

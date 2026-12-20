@@ -51,7 +51,7 @@ El icono entregado se usa sin rediseño:
 
 - `resources/icon.jpg`: archivo original, 1024×1024, recurso de Capacitor.
 - `resources/icon.png`: el mismo archivo en PNG, para `@capacitor/assets`.
-- `public/icon.jpg`: icono de la interfaz.
+- `public/icon.jpg`: icono de la pantalla de acceso. No aparece como barra fija en el resto de pantallas.
 - `public/favicon.png`, `public/apple-touch-icon.png` y los tamaños del manifiesto: recortes del mismo archivo.
 
 Cuando existan los proyectos nativos:

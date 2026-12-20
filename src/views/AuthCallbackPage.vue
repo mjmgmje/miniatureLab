@@ -2,7 +2,6 @@
   <ion-page>
     <ion-content :fullscreen="true" class="ion-padding">
       <div class="ml-page ml-stack">
-        <BrandMark />
         <section class="ml-surface ml-empty">
           <h1>{{ t('auth.callbackTitle') }}</h1>
           <p class="ml-muted">{{ statusText }}</p>
@@ -18,7 +17,6 @@ import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
-import BrandMark from '@/components/BrandMark.vue';
 import { resolvePostAuthPath } from '@/config/authRedirect';
 import { useAuthStore } from '@/stores/auth';
 
