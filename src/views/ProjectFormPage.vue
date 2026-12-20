@@ -57,23 +57,21 @@
 <script setup lang="ts">
 import { IonActionSheet, IonIcon, onIonViewWillEnter } from '@ionic/vue';
 import { chevronDownOutline } from 'ionicons/icons';
-import { computed, ref } from 'vue';
+import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
 import AppPage from '@/components/AppPage.vue';
 import EmptyState from '@/components/EmptyState.vue';
+import { useProjectTaxonomy } from '@/composables/useProjectTaxonomy';
 import { validateProjectName } from '@/domain/project';
-import { useAppStore } from '@/stores/app';
 import { useCollectionStore } from '@/stores/collection';
 import { useProjectsStore } from '@/stores/projects';
 
 const { t } = useI18n();
 const router = useRouter();
-const appStore = useAppStore();
 const collectionStore = useCollectionStore();
 const projectsStore = useProjectsStore();
-const locale = computed(() => appStore.locale);
 
 const name = ref('');
 const description = ref('');
@@ -81,58 +79,14 @@ const gameId = ref('');
 const factionId = ref('');
 const formError = ref<string | null>(null);
 const busy = ref(false);
-const gameOpen = ref(false);
-const factionOpen = ref(false);
-
-const visibleFactions = computed(() =>
-  collectionStore.factions.filter((faction) => !gameId.value || faction.gameId === gameId.value),
-);
-const selectedGameName = computed(() => {
-  const game = collectionStore.games.find((entry) => entry.id === gameId.value);
-  if (!game) {
-    return t('common.none');
-  }
-  return locale.value === 'en' ? game.nameEn : game.nameEs;
-});
-const selectedFactionName = computed(() => {
-  const faction = visibleFactions.value.find((entry) => entry.id === factionId.value);
-  if (!faction) {
-    return t('projects.noFaction');
-  }
-  return locale.value === 'en' ? faction.nameEn : (faction.nameEs || faction.nameEn);
-});
-const gameButtons = computed(() => [
-  {
-    text: t('common.none'),
-    handler: () => {
-      gameId.value = '';
-      factionId.value = '';
-    },
-  },
-  ...collectionStore.games.map((game) => ({
-    text: locale.value === 'en' ? game.nameEn : game.nameEs,
-    handler: () => {
-      gameId.value = game.id;
-      factionId.value = '';
-    },
-  })),
-  { text: t('common.cancel'), role: 'cancel' as const },
-]);
-const factionButtons = computed(() => [
-  {
-    text: t('projects.noFaction'),
-    handler: () => {
-      factionId.value = '';
-    },
-  },
-  ...visibleFactions.value.map((faction) => ({
-    text: locale.value === 'en' ? faction.nameEn : (faction.nameEs || faction.nameEn),
-    handler: () => {
-      factionId.value = faction.id;
-    },
-  })),
-  { text: t('common.cancel'), role: 'cancel' as const },
-]);
+const {
+  gameOpen,
+  factionOpen,
+  selectedGameName,
+  selectedFactionName,
+  gameButtons,
+  factionButtons,
+} = useProjectTaxonomy(gameId, factionId);
 
 onIonViewWillEnter(() => {
   void collectionStore.refresh();

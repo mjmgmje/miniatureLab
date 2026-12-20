@@ -2,7 +2,7 @@
 
 Aplicación móvil personal para gestionar colecciones de miniaturas y acompañar el proceso de pintura.
 
-Esta rama contiene la **fase 6**: laboratorio con esquemas y recetas manuales, sobre el inventario de pinturas, la colección, el login, RLS y Storage de las fases anteriores.
+La app cubre colección, proyectos, inventario de pinturas, esquemas de pintura (manuales o generados con IA), login, RLS y Storage.
 
 ## Requisitos
 
@@ -39,7 +39,7 @@ Copia `.env.example` a `.env`. Las únicas variables públicas del frontend son:
 
 No hay claves privadas en este repositorio. La clave de OpenAI, si se usa, vive solo en el servidor.
 
-Para aplicar el esquema, la allowlist, RLS, Storage y las URLs de Google, sigue `docs/phase-2-setup.md`. Para la colección y los proyectos, aplica también `docs/phase-4-setup.md`. Para el inventario de pinturas, aplica `docs/phase-5-setup.md`. Para el laboratorio, sigue `docs/phase-6-setup.md`. Para generar esquemas con IA, sigue `docs/phase-ai-setup.md`. No pegues claves en el chat.
+Para aplicar el esquema, la allowlist, RLS, Storage y las URLs de Google, sigue `docs/phase-2-setup.md`. Para la colección y los proyectos, aplica también `docs/phase-4-setup.md`. Para el inventario de pinturas, aplica `docs/phase-5-setup.md`. Para los esquemas de pintura, sigue `docs/phase-6-setup.md`. Para generar esquemas con IA, sigue `docs/phase-ai-setup.md`. No pegues claves en el chat.
 
 El único email autorizado es `mbellidolama@gmail.com`. La comprobación vive en Postgres: trigger de alta, hook `hook_restrict_signup_by_allowlist` y RLS.
 

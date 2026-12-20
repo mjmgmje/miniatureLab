@@ -5,27 +5,14 @@
     :body="t('collection.supabaseMissing')"
   />
   <template v-else>
-    <div class="ml-search-row">
-      <label class="ml-search">
-        <ion-icon :icon="searchOutline" aria-hidden="true" />
-        <input
-          :value="query"
-          type="search"
-          :placeholder="t('explore.searchPlaceholder')"
-          :aria-label="t('explore.searchPlaceholder')"
-          @input="onSearch"
-        >
-      </label>
-      <button
-        class="ml-filter-button"
-        :class="{ 'is-active': filtersActive }"
-        type="button"
-        :aria-label="t('collection.filters')"
-        @click="filtersOpen = true"
-      >
-        <ion-icon :icon="funnelOutline" />
-      </button>
-    </div>
+    <SearchFilterBar
+      :model-value="query"
+      :placeholder="t('explore.searchPlaceholder')"
+      :filter-label="t('collection.filters')"
+      :filters-active="filtersActive"
+      @update:model-value="query = $event"
+      @open-filters="filtersOpen = true"
+    />
 
     <p v-if="collectionStore.catalogError" class="ml-note">{{ collectionStore.catalogError }}</p>
     <p v-else-if="collectionStore.errorMessage" class="ml-note">{{ collectionStore.errorMessage }}</p>
@@ -84,84 +71,71 @@
     </div>
 
     <button
-      v-if="shownCatalog.length < visibleCatalog.length"
+      v-if="hasMore"
       class="ml-load-more"
       type="button"
-      @click="shownCount += PAGE_SIZE"
+      @click="showMore"
     >
       {{ t('explore.loadMore') }}
     </button>
     </LoadFade>
   </template>
 
-  <ion-modal :is-open="filtersOpen" @did-dismiss="filtersOpen = false">
-    <ion-header>
-      <ion-toolbar>
-        <ion-title>{{ t('collection.filters') }}</ion-title>
-          <ion-buttons slot="end">
-          <button class="ml-modal-close" type="button" @click="filtersOpen = false">
-            {{ t('common.close') }}
-          </button>
-        </ion-buttons>
-      </ion-toolbar>
-    </ion-header>
-    <ion-content>
-      <div class="ml-filter-sheet">
-        <ion-select
-          :label="t('collection.game')"
-          label-placement="stacked"
-          :value="game"
-          interface="popover"
-          @ion-change="onGame"
-        >
-          <ion-select-option value="all">{{ t('common.all') }}</ion-select-option>
-          <ion-select-option v-for="entry in collectionStore.games" :key="entry.id" :value="entry.id">
-            {{ locale === 'en' ? entry.nameEn : entry.nameEs }}
-          </ion-select-option>
-        </ion-select>
-        <ion-select
-          :label="t('collection.faction')"
-          label-placement="stacked"
-          :value="faction"
-          interface="popover"
-          @ion-change="onFaction"
-        >
-          <ion-select-option value="all">{{ t('common.all') }}</ion-select-option>
-          <ion-select-option
-            v-for="entry in visibleFactions"
-            :key="entry.id"
-            :value="entry.id"
-          >
-            {{ locale === 'en' ? entry.nameEn : (entry.nameEs || entry.nameEn) }}
-          </ion-select-option>
-        </ion-select>
-        <button class="ml-btn-secondary" type="button" @click="resetFilters">
-          {{ t('collection.clearFilters') }}
-        </button>
-      </div>
-    </ion-content>
-  </ion-modal>
+  <FilterSheetModal
+    :open="filtersOpen"
+    :title="t('collection.filters')"
+    :close-label="t('common.close')"
+    :clear-label="t('collection.clearFilters')"
+    @close="filtersOpen = false"
+    @clear="resetFilters"
+  >
+    <ion-select
+      :label="t('collection.game')"
+      label-placement="stacked"
+      :value="game"
+      interface="popover"
+      @ion-change="onGame"
+    >
+      <ion-select-option value="all">{{ t('common.all') }}</ion-select-option>
+      <ion-select-option v-for="entry in collectionStore.games" :key="entry.id" :value="entry.id">
+        {{ locale === 'en' ? entry.nameEn : entry.nameEs }}
+      </ion-select-option>
+    </ion-select>
+    <ion-select
+      :label="t('collection.faction')"
+      label-placement="stacked"
+      :value="faction"
+      interface="popover"
+      @ion-change="onFaction"
+    >
+      <ion-select-option value="all">{{ t('common.all') }}</ion-select-option>
+      <ion-select-option
+        v-for="entry in visibleFactions"
+        :key="entry.id"
+        :value="entry.id"
+      >
+        {{ locale === 'en' ? entry.nameEn : (entry.nameEs || entry.nameEn) }}
+      </ion-select-option>
+    </ion-select>
+  </FilterSheetModal>
 </template>
 
 <script setup lang="ts">
 import {
-  IonButtons,
-  IonContent,
-  IonHeader,
   IonIcon,
-  IonModal,
   IonSelect,
   IonSelectOption,
-  IonTitle,
-  IonToolbar,
 } from '@ionic/vue';
-import { addOutline, chevronForwardOutline, funnelOutline, searchOutline } from 'ionicons/icons';
-import { computed, ref, watch } from 'vue';
+import { addOutline, chevronForwardOutline } from 'ionicons/icons';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import EmptyState from '@/components/EmptyState.vue';
+import FilterSheetModal from '@/components/FilterSheetModal.vue';
 import LoadFade from '@/components/LoadFade.vue';
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue';
+import SearchFilterBar from '@/components/SearchFilterBar.vue';
+import { usePagedList } from '@/composables/usePagedList';
 import {
   catalogDisplayName,
   catalogSubtitle,
@@ -196,8 +170,6 @@ const query = ref(DEFAULT_CATALOG_MINIATURE_FILTERS.query);
 const game = ref(DEFAULT_CATALOG_MINIATURE_FILTERS.game);
 const faction = ref(DEFAULT_CATALOG_MINIATURE_FILTERS.faction);
 const filtersOpen = ref(false);
-const PAGE_SIZE = 40;
-const shownCount = ref(PAGE_SIZE);
 
 const filtersActive = computed(() =>
   hasActiveCatalogFilters({ query: query.value, game: game.value, faction: faction.value }),
@@ -212,16 +184,13 @@ const visibleCatalog = computed(() =>
     locale.value,
   ),
 );
-const shownCatalog = computed(() => visibleCatalog.value.slice(0, shownCount.value));
+const catalogFilterKey = computed(() => [query.value, game.value, faction.value]);
+const { shown: shownCatalog, hasMore, showMore } = usePagedList(visibleCatalog, catalogFilterKey);
 const showSkeleton = computed(
   () =>
     (collectionStore.catalogLoading || collectionStore.loading)
     && collectionStore.catalog.length === 0,
 );
-
-watch([query, game, faction], () => {
-  shownCount.value = PAGE_SIZE;
-});
 
 function displayName(entry: CatalogMiniatureOption): string {
   return catalogDisplayName(entry, locale.value);
@@ -239,10 +208,6 @@ function subtitleFor(entry: CatalogMiniatureOption): string {
 
 function detailPath(id: string): string {
   return props.mode === 'add' ? `/tabs/collection/catalog/${id}` : `/tabs/explore/${id}`;
-}
-
-function onSearch(event: Event): void {
-  query.value = (event.target as HTMLInputElement).value;
 }
 
 function onGame(event: CustomEvent<{ value?: string }>): void {

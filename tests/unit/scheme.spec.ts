@@ -14,7 +14,7 @@ import {
   validateSchemeName,
   type PaintingRecipe,
   type PaintingScheme,
-} from '@/domain/lab';
+} from '@/domain/scheme';
 
 function scheme(partial: Partial<PaintingScheme> & Pick<PaintingScheme, 'id'>): PaintingScheme {
   return {
@@ -102,7 +102,7 @@ function recipe(partial: Partial<PaintingRecipe> = {}): PaintingRecipe {
   };
 }
 
-describe('laboratorio', () => {
+describe('esquemas de pintura', () => {
   it('exige un nombre de esquema', () => {
     expect(validateSchemeName('  ')).toBe(false);
     expect(validateSchemeName('Clásico')).toBe(true);

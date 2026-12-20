@@ -128,7 +128,7 @@ import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import type { GeneratedPaint, GeneratedSchemeOption } from '@/domain/aiScheme';
-import { normalizePaintHex, resolvePaintHex, type PaintColorSource } from '@/domain/lab';
+import { normalizePaintHex, resolvePaintHex, type PaintColorSource } from '@/domain/scheme';
 
 const props = defineProps<{
   open: boolean;

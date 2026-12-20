@@ -14,27 +14,14 @@
       </button>
     </template>
 
-    <div class="ml-search-row">
-      <label class="ml-search">
-        <ion-icon :icon="searchOutline" aria-hidden="true" />
-        <input
-          :value="collectionStore.filters.query"
-          type="search"
-          :placeholder="t('collection.searchPlaceholder')"
-          :aria-label="t('collection.searchPlaceholder')"
-          @input="onSearch"
-        >
-      </label>
-      <button
-        class="ml-filter-button"
-        :class="{ 'is-active': filtersActive }"
-        type="button"
-        :aria-label="t('collection.filters')"
-        @click="filtersOpen = true"
-      >
-        <ion-icon :icon="funnelOutline" />
-      </button>
-    </div>
+    <SearchFilterBar
+      :model-value="collectionStore.filters.query"
+      :placeholder="t('collection.searchPlaceholder')"
+      :filter-label="t('collection.filters')"
+      :filters-active="filtersActive"
+      @update:model-value="onSearch"
+      @open-filters="filtersOpen = true"
+    />
 
     <EmptyState
       v-if="!collectionStore.configured"
@@ -118,85 +105,75 @@
       </LoadFade>
     </template>
 
-    <ion-modal :is-open="filtersOpen" @did-dismiss="filtersOpen = false">
-      <ion-header>
-        <ion-toolbar>
-          <ion-title>{{ t('collection.filters') }}</ion-title>
-          <ion-buttons slot="end">
-            <button class="ml-modal-close" type="button" @click="filtersOpen = false">
-              {{ t('common.close') }}
-            </button>
-          </ion-buttons>
-        </ion-toolbar>
-      </ion-header>
-      <ion-content>
-        <div class="ml-filter-sheet">
-          <ion-select
-            :label="t('collection.status')"
-            label-placement="stacked"
-            :value="collectionStore.filters.status"
-            interface="popover"
-            @ion-change="onStatus"
-          >
-            <ion-select-option value="all">{{ t('common.all') }}</ion-select-option>
-            <ion-select-option v-for="status in statuses" :key="status" :value="status">
-              {{ t(`status.${status}`) }}
-            </ion-select-option>
-          </ion-select>
-          <ion-select
-            :label="t('collection.game')"
-            label-placement="stacked"
-            :value="collectionStore.filters.game"
-            interface="popover"
-            @ion-change="onGame"
-          >
-            <ion-select-option value="all">{{ t('common.all') }}</ion-select-option>
-            <ion-select-option v-for="game in collectionStore.games" :key="game.id" :value="game.id">
-              {{ locale === 'en' ? game.nameEn : game.nameEs }}
-            </ion-select-option>
-          </ion-select>
-          <ion-select
-            :label="t('collection.faction')"
-            label-placement="stacked"
-            :value="collectionStore.filters.faction"
-            interface="popover"
-            @ion-change="onFaction"
-          >
-            <ion-select-option value="all">{{ t('common.all') }}</ion-select-option>
-            <ion-select-option v-for="faction in collectionStore.factions" :key="faction.id" :value="faction.id">
-              {{ locale === 'en' ? faction.nameEn : (faction.nameEs || faction.nameEn) }}
-            </ion-select-option>
-          </ion-select>
-          <ion-select
-            :label="t('collection.project')"
-            label-placement="stacked"
-            :value="collectionStore.filters.project"
-            interface="popover"
-            @ion-change="onProject"
-          >
-            <ion-select-option value="all">{{ t('common.all') }}</ion-select-option>
-            <ion-select-option value="none">{{ t('collection.noProject') }}</ion-select-option>
-            <ion-select-option v-for="project in projectsStore.projects" :key="project.id" :value="project.id">
-              {{ project.name }}
-            </ion-select-option>
-          </ion-select>
-          <ion-select
-            :label="t('collection.sort')"
-            label-placement="stacked"
-            :value="collectionStore.sort"
-            interface="popover"
-            @ion-change="onSort"
-          >
-            <ion-select-option value="name">{{ t('collection.sortName') }}</ion-select-option>
-            <ion-select-option value="created_at">{{ t('collection.sortCreated') }}</ion-select-option>
-            <ion-select-option value="updated_at">{{ t('collection.sortUpdated') }}</ion-select-option>
-          </ion-select>
-          <button class="ml-btn-secondary" type="button" @click="resetFilters">
-            {{ t('collection.clearFilters') }}
-          </button>
-        </div>
-      </ion-content>
-    </ion-modal>
+    <FilterSheetModal
+      :open="filtersOpen"
+      :title="t('collection.filters')"
+      :close-label="t('common.close')"
+      :clear-label="t('collection.clearFilters')"
+      @close="filtersOpen = false"
+      @clear="resetFilters"
+    >
+      <ion-select
+        :label="t('collection.status')"
+        label-placement="stacked"
+        :value="collectionStore.filters.status"
+        interface="popover"
+        @ion-change="onStatus"
+      >
+        <ion-select-option value="all">{{ t('common.all') }}</ion-select-option>
+        <ion-select-option v-for="status in statuses" :key="status" :value="status">
+          {{ t(`status.${status}`) }}
+        </ion-select-option>
+      </ion-select>
+      <ion-select
+        :label="t('collection.game')"
+        label-placement="stacked"
+        :value="collectionStore.filters.game"
+        interface="popover"
+        @ion-change="onGame"
+      >
+        <ion-select-option value="all">{{ t('common.all') }}</ion-select-option>
+        <ion-select-option v-for="game in collectionStore.games" :key="game.id" :value="game.id">
+          {{ locale === 'en' ? game.nameEn : game.nameEs }}
+        </ion-select-option>
+      </ion-select>
+      <ion-select
+        :label="t('collection.faction')"
+        label-placement="stacked"
+        :value="collectionStore.filters.faction"
+        interface="popover"
+        @ion-change="onFaction"
+      >
+        <ion-select-option value="all">{{ t('common.all') }}</ion-select-option>
+        <ion-select-option v-for="faction in collectionStore.factions" :key="faction.id" :value="faction.id">
+          {{ locale === 'en' ? faction.nameEn : (faction.nameEs || faction.nameEn) }}
+        </ion-select-option>
+      </ion-select>
+      <ion-select
+        :label="t('collection.project')"
+        label-placement="stacked"
+        :value="collectionStore.filters.project"
+        interface="popover"
+        @ion-change="onProject"
+      >
+        <ion-select-option value="all">{{ t('common.all') }}</ion-select-option>
+        <ion-select-option value="none">{{ t('collection.noProject') }}</ion-select-option>
+        <ion-select-option v-for="project in projectsStore.projects" :key="project.id" :value="project.id">
+          {{ project.name }}
+        </ion-select-option>
+      </ion-select>
+      <ion-select
+        :label="t('collection.sort')"
+        label-placement="stacked"
+        :value="collectionStore.sort"
+        interface="popover"
+        @ion-change="onSort"
+      >
+        <ion-select-option value="name">{{ t('collection.sortName') }}</ion-select-option>
+        <ion-select-option value="created_at">{{ t('collection.sortCreated') }}</ion-select-option>
+        <ion-select-option value="updated_at">{{ t('collection.sortUpdated') }}</ion-select-option>
+      </ion-select>
+    </FilterSheetModal>
 
     <ion-action-sheet
       :is-open="addOpen"
@@ -210,15 +187,9 @@
 <script setup lang="ts">
 import {
   IonActionSheet,
-  IonButtons,
-  IonContent,
-  IonHeader,
   IonIcon,
-  IonModal,
   IonSelect,
   IonSelectOption,
-  IonTitle,
-  IonToolbar,
   onIonViewWillEnter,
 } from '@ionic/vue';
 import {
@@ -226,9 +197,7 @@ import {
   chevronDownOutline,
   chevronForwardOutline,
   chevronUpOutline,
-  funnelOutline,
   layersOutline,
-  searchOutline,
 } from 'ionicons/icons';
 import { computed, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -236,8 +205,10 @@ import { useRouter } from 'vue-router';
 
 import AppPage from '@/components/AppPage.vue';
 import EmptyState from '@/components/EmptyState.vue';
+import FilterSheetModal from '@/components/FilterSheetModal.vue';
 import LoadFade from '@/components/LoadFade.vue';
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue';
+import SearchFilterBar from '@/components/SearchFilterBar.vue';
 import {
   COLLECTION_STATUSES,
   DEFAULT_COLLECTION_FILTERS,
@@ -326,8 +297,7 @@ function toggleGroup(status: CollectionStatus): void {
   collapsed[status] = !collapsed[status];
 }
 
-function onSearch(event: Event): void {
-  const value = (event.target as HTMLInputElement).value;
+function onSearch(value: string): void {
   collectionStore.setFilters({ query: value });
 }
 

@@ -2,6 +2,8 @@ import { optionalText } from '@/domain/customMiniature';
 import type { ProjectRecord } from '@/domain/project';
 import { requireClient, requireUserId } from '@/services/requireClient';
 import { createPrivateSignedUrl, uploadPrivateFile } from '@/services/storageService';
+import { throwIfError } from '@/services/supabaseError';
+import { firstRelation } from '@/services/supabaseRelations';
 
 interface NestedGame {
   name_es: string;
@@ -40,13 +42,6 @@ const PROJECT_SELECT = `
   miniature_photos!projects_cover_photo_fk ( id, storage_path )
 `;
 
-function firstRelation<T>(value: T | T[] | null | undefined): T | null {
-  if (!value) {
-    return null;
-  }
-  return Array.isArray(value) ? (value[0] ?? null) : value;
-}
-
 function mapRow(row: ProjectRow): ProjectRecord {
   const game = firstRelation(row.games);
   const faction = firstRelation(row.factions);
@@ -76,9 +71,7 @@ export async function listProjects(): Promise<ProjectRecord[]> {
     .select(PROJECT_SELECT)
     .order('updated_at', { ascending: false });
 
-  if (error) {
-    throw new Error(error.message);
-  }
+  throwIfError(error);
 
   return ((data ?? []) as ProjectRow[]).map(mapRow);
 }
@@ -91,9 +84,7 @@ export async function getProject(id: string): Promise<ProjectRecord | null> {
     .eq('id', id)
     .maybeSingle();
 
-  if (error) {
-    throw new Error(error.message);
-  }
+  throwIfError(error);
 
   return data ? mapRow(data as ProjectRow) : null;
 }
@@ -170,9 +161,7 @@ export async function updateProject(
 export async function deleteProject(id: string): Promise<void> {
   const supabase = requireClient();
   const { error } = await supabase.from('projects').delete().eq('id', id);
-  if (error) {
-    throw new Error(error.message);
-  }
+  throwIfError(error);
 }
 
 export async function setProjectCover(projectId: string, file: File): Promise<ProjectRecord> {
@@ -218,7 +207,5 @@ export async function assignMiniatureToProject(
     .update({ project_id: projectId })
     .eq('id', miniatureId);
 
-  if (error) {
-    throw new Error(error.message);
-  }
+  throwIfError(error);
 }
