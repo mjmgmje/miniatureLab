@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from '@ionic/vue-router';
 import type { RouteRecordRaw } from 'vue-router';
 
+import { POST_AUTH_PATH } from '@/config/authConstants';
 import { isPublicAuthPath } from '@/config/authRedirect';
 import { isSupabaseConfigured } from '@/config/publicEnv';
 import { useAuthStore } from '@/stores/auth';
@@ -86,8 +87,12 @@ router.beforeEach(async (to) => {
     await authStore.initialize();
   }
 
+  if (!authStore.isAuthenticated) {
+    await authStore.syncSessionFromClient();
+  }
+
   if (authStore.isAuthenticated && to.path === '/login') {
-    return '/tabs/profile';
+    return POST_AUTH_PATH;
   }
 
   if (!authStore.isAuthenticated && !isPublicAuthPath(to.path)) {

@@ -8,6 +8,7 @@ import {
   isNativeAuthCallback,
   readAuthCallbackParams,
   resolveOAuthRedirect,
+  shouldExchangeAuthCode,
 } from '@/config/authRedirect';
 import { mapProfileRow, type UserProfile } from '@/domain/profile';
 import { getSupabaseClient } from '@/services/supabaseClient';
@@ -113,13 +114,17 @@ export async function completeOAuthCallback(url: string): Promise<Session | null
     throw new Error(params.errorDescription || params.error);
   }
 
-  if (!params.code) {
-    const session = await getCurrentSession();
-    return assertAuthorizedSession(session);
+  const existing = await getCurrentSession();
+  if (!shouldExchangeAuthCode({ code: params.code, hasSession: existing !== null })) {
+    return assertAuthorizedSession(existing);
   }
 
-  const { data, error } = await supabase.auth.exchangeCodeForSession(params.code);
+  const { data, error } = await supabase.auth.exchangeCodeForSession(params.code as string);
   if (error) {
+    const recovered = await getCurrentSession();
+    if (recovered) {
+      return assertAuthorizedSession(recovered);
+    }
     throw error;
   }
 

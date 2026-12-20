@@ -1,6 +1,7 @@
 import {
   LOGIN_PATH,
   NATIVE_AUTH_REDIRECT,
+  POST_AUTH_PATH,
   WEB_AUTH_CALLBACK_PATH,
 } from '@/config/authConstants';
 
@@ -50,4 +51,15 @@ export function readAuthCallbackParams(url: string): {
 
 export function isPublicAuthPath(path: string): boolean {
   return path === LOGIN_PATH || path === WEB_AUTH_CALLBACK_PATH;
+}
+
+export function shouldExchangeAuthCode(options: {
+  code: string | null;
+  hasSession: boolean;
+}): boolean {
+  return Boolean(options.code) && !options.hasSession;
+}
+
+export function resolvePostAuthPath(isAuthenticated: boolean): string {
+  return isAuthenticated ? POST_AUTH_PATH : LOGIN_PATH;
 }

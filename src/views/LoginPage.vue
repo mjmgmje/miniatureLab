@@ -29,6 +29,7 @@ import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
 import BrandMark from '@/components/BrandMark.vue';
+import { POST_AUTH_PATH } from '@/config/authConstants';
 import { useAuthStore } from '@/stores/auth';
 
 const { t } = useI18n();
@@ -38,7 +39,7 @@ const authStore = useAuthStore();
 async function onLogin(): Promise<void> {
   await authStore.loginWithGoogle();
   if (authStore.isAuthenticated) {
-    await router.replace('/tabs/profile');
+    await router.replace(POST_AUTH_PATH);
   }
 }
 </script>

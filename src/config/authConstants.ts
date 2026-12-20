@@ -7,5 +7,6 @@ export const NATIVE_AUTH_REDIRECT = `${NATIVE_AUTH_SCHEME}://${NATIVE_AUTH_HOST}
 
 export const WEB_AUTH_CALLBACK_PATH = '/auth/callback';
 export const LOGIN_PATH = '/login';
+export const POST_AUTH_PATH = '/tabs/explore';
 
 export const USER_PRIVATE_BUCKET = 'user-private';

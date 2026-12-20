@@ -47,9 +47,10 @@ Comprobación: un alta con otro email de Google debe fallar. El email autorizado
 ## 4. URLs de redirección de Supabase
 
 1. Abre `https://supabase.com/dashboard/project/<PROJECT_REF>/auth/url-configuration`.
-2. Site URL de desarrollo: `http://localhost:5173`.
-3. En **Redirect URLs** añade exactamente:
+2. Site URL de desarrollo: el origen real de Vite, por ejemplo `http://localhost:5174` si el 5173 está ocupado.
+3. En **Redirect URLs** añade exactamente el callback de ese origen:
    - `http://localhost:5173/auth/callback`
+   - `http://localhost:5174/auth/callback`
    - `app.miniaturelab.client://auth/callback`
 4. Guarda.
 
@@ -64,7 +65,7 @@ Si Google ya está creado, solo verifica estos valores. No hace falta crear otro
 4. Provider **Google** activado, con el Client ID y el Client Secret de ese cliente web.
 5. El Client Secret se queda en Supabase. No va al frontend ni a Git.
 
-Comprobación: en el navegador, **Continuar con Google** debe abrir Google, volver a `/auth/callback` y dejar la sesión en Perfil. Recargar la página debe conservar la sesión. **Cerrar sesión** debe volver a `/login`.
+Comprobación: en el navegador, **Continuar con Google** debe abrir Google, volver a `/auth/callback` y dejar la sesión en Explorar. Recargar la página debe conservar la sesión. **Cerrar sesión** debe volver a `/login`.
 
 ## 6. Deep link nativo, cuando existan los proyectos Capacitor
 

@@ -127,17 +127,46 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  async function syncSessionFromClient(): Promise<void> {
+    if (!configured.value) {
+      return;
+    }
+
+    try {
+      const current = await getCurrentSession();
+      if (!current) {
+        return;
+      }
+
+      await applySession(current);
+    } catch (error) {
+      session.value = null;
+      profile.value = null;
+      setError(error);
+    }
+  }
+
   async function finishCallback(url: string): Promise<void> {
     busy.value = true;
     errorMessage.value = null;
     try {
       const nextSession = await completeOAuthCallback(url);
       await applySession(nextSession);
+      if (!session.value) {
+        await syncSessionFromClient();
+      }
     } catch (error) {
-      session.value = null;
-      profile.value = null;
-      setError(error);
-      throw error;
+      try {
+        await syncSessionFromClient();
+      } catch {
+        session.value = null;
+        profile.value = null;
+      }
+
+      if (!session.value) {
+        setError(error);
+        throw error;
+      }
     } finally {
       busy.value = false;
     }
@@ -204,6 +233,7 @@ export const useAuthStore = defineStore('auth', () => {
     isAuthenticated,
     email,
     initialize,
+    syncSessionFromClient,
     loginWithGoogle,
     finishCallback,
     logout,

@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { AUTHORIZED_EMAIL, NATIVE_AUTH_REDIRECT } from '@/config/authConstants';
+import { AUTHORIZED_EMAIL, NATIVE_AUTH_REDIRECT, POST_AUTH_PATH } from '@/config/authConstants';
 import {
   isNativeAuthCallback,
   isPublicAuthPath,
   readAuthCallbackParams,
   resolveOAuthRedirect,
+  resolvePostAuthPath,
+  shouldExchangeAuthCode,
   webAuthCallbackUrl,
 } from '@/config/authRedirect';
 import { isAuthorizedEmail } from '@/services/authService';
@@ -37,6 +39,21 @@ describe('auth redirect', () => {
     expect(isPublicAuthPath('/login')).toBe(true);
     expect(isPublicAuthPath('/auth/callback')).toBe(true);
     expect(isPublicAuthPath('/tabs/profile')).toBe(false);
+  });
+
+  it('no vuelve a canjear el código si el cliente ya tiene sesión', () => {
+    expect(shouldExchangeAuthCode({ code: 'pkce-code', hasSession: true })).toBe(false);
+    expect(shouldExchangeAuthCode({ code: 'pkce-code', hasSession: false })).toBe(true);
+    expect(shouldExchangeAuthCode({ code: null, hasSession: false })).toBe(false);
+  });
+
+  it('tras un callback válido envía a Explorar', () => {
+    expect(POST_AUTH_PATH).toBe('/tabs/explore');
+    expect(resolvePostAuthPath(true)).toBe('/tabs/explore');
+    expect(resolvePostAuthPath(false)).toBe('/login');
+    expect(webAuthCallbackUrl('http://localhost:5174')).toBe(
+      'http://localhost:5174/auth/callback',
+    );
   });
 });
 

@@ -19,6 +19,7 @@ import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
 import BrandMark from '@/components/BrandMark.vue';
+import { resolvePostAuthPath } from '@/config/authRedirect';
 import { useAuthStore } from '@/stores/auth';
 
 const { t } = useI18n();
@@ -36,10 +37,16 @@ const statusText = computed(() => {
 onMounted(async () => {
   try {
     await authStore.finishCallback(window.location.href);
-    await router.replace(authStore.isAuthenticated ? '/tabs/profile' : '/login');
+    if (!authStore.isAuthenticated) {
+      await authStore.syncSessionFromClient();
+    }
+    await router.replace(resolvePostAuthPath(authStore.isAuthenticated));
   } catch {
     failed.value = true;
-    await router.replace('/login');
+    if (!authStore.isAuthenticated) {
+      await authStore.syncSessionFromClient();
+    }
+    await router.replace(resolvePostAuthPath(authStore.isAuthenticated));
   }
 });
 </script>
