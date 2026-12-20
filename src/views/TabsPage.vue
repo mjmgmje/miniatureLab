@@ -11,10 +11,6 @@
           <ion-icon aria-hidden="true" :icon="albumsOutline" />
           <ion-label>{{ t('tabs.collection') }}</ion-label>
         </ion-tab-button>
-        <ion-tab-button tab="lab" href="/tabs/lab">
-          <ion-icon aria-hidden="true" :icon="flaskOutline" />
-          <ion-label>{{ t('tabs.lab') }}</ion-label>
-        </ion-tab-button>
         <ion-tab-button tab="paints" href="/tabs/paints">
           <ion-icon aria-hidden="true" :icon="colorPaletteOutline" />
           <ion-label>{{ t('tabs.paints') }}</ion-label>
@@ -42,7 +38,6 @@ import {
   albumsOutline,
   colorPaletteOutline,
   compassOutline,
-  flaskOutline,
   personOutline,
 } from 'ionicons/icons';
 import { useI18n } from 'vue-i18n';

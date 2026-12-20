@@ -1,12 +1,15 @@
 import { createRouter, createWebHistory } from '@ionic/vue-router';
 import type { RouteRecordRaw } from 'vue-router';
 
+import { POST_AUTH_PATH } from '@/config/authConstants';
+import { isPublicAuthPath } from '@/config/authRedirect';
+import { isSupabaseConfigured } from '@/config/publicEnv';
+import { useAuthStore } from '@/stores/auth';
 import TabsPage from '@/views/TabsPage.vue';
 
 export const TAB_PATHS = [
   '/tabs/explore',
   '/tabs/collection',
-  '/tabs/lab',
   '/tabs/paints',
   '/tabs/profile',
 ] as const;
@@ -15,6 +18,16 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/',
     redirect: '/tabs/explore',
+  },
+  {
+    path: '/login',
+    name: 'login',
+    component: () => import('@/views/LoginPage.vue'),
+  },
+  {
+    path: '/auth/callback',
+    name: 'auth-callback',
+    component: () => import('@/views/AuthCallbackPage.vue'),
   },
   {
     path: '/tabs/',
@@ -35,19 +48,75 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/CollectionPage.vue'),
       },
       {
+        path: 'collection/custom/new',
+        name: 'custom-miniature',
+        component: () => import('@/views/CustomMiniaturePage.vue'),
+      },
+      {
+        path: 'collection/catalog',
+        name: 'catalog-add',
+        component: () => import('@/views/CatalogAddPage.vue'),
+      },
+      {
         path: 'collection/projects',
         name: 'projects',
         component: () => import('@/views/ProjectsPage.vue'),
       },
       {
+        path: 'collection/projects/new',
+        name: 'project-new',
+        component: () => import('@/views/ProjectFormPage.vue'),
+      },
+      {
+        path: 'collection/projects/:id',
+        name: 'project-detail',
+        component: () => import('@/views/ProjectDetailPage.vue'),
+      },
+      {
+        path: 'collection/:id',
+        name: 'collection-item',
+        component: () => import('@/views/CollectionItemPage.vue'),
+      },
+      {
         path: 'lab',
-        name: 'lab',
-        component: () => import('@/views/LabPage.vue'),
+        redirect: '/tabs/collection',
+      },
+      {
+        path: 'lab/new',
+        redirect: (to) => {
+          const miniature = String(to.query.miniature ?? '');
+          return miniature ? `/tabs/collection/${miniature}` : '/tabs/collection';
+        },
+      },
+      {
+        path: 'lab/recipes/:id',
+        name: 'recipe-detail',
+        component: () => import('@/views/RecipeDetailPage.vue'),
+      },
+      {
+        path: 'lab/:id',
+        name: 'scheme-detail',
+        component: () => import('@/views/SchemeDetailPage.vue'),
       },
       {
         path: 'paints',
         name: 'paints',
         component: () => import('@/views/PaintsPage.vue'),
+      },
+      {
+        path: 'paints/new',
+        name: 'paint-new',
+        component: () => import('@/views/PaintFormPage.vue'),
+      },
+      {
+        path: 'paints/catalog',
+        name: 'paint-catalog',
+        component: () => import('@/views/PaintCatalogPage.vue'),
+      },
+      {
+        path: 'paints/:id',
+        name: 'paint-detail',
+        component: () => import('@/views/PaintDetailPage.vue'),
       },
       {
         path: 'profile',
@@ -61,6 +130,31 @@ const routes: RouteRecordRaw[] = [
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes,
+});
+
+router.beforeEach(async (to) => {
+  if (!isSupabaseConfigured()) {
+    return true;
+  }
+
+  const authStore = useAuthStore();
+  if (!authStore.ready) {
+    await authStore.initialize();
+  }
+
+  if (!authStore.isAuthenticated) {
+    await authStore.syncSessionFromClient();
+  }
+
+  if (authStore.isAuthenticated && to.path === '/login') {
+    return POST_AUTH_PATH;
+  }
+
+  if (!authStore.isAuthenticated && !isPublicAuthPath(to.path)) {
+    return '/login';
+  }
+
+  return true;
 });
 
 export default router;

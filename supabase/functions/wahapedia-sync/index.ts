@@ -20,12 +20,31 @@ Deno.serve(async (req: Request) => {
   const received = req.headers.get('x-catalog-sync-secret') || '';
   if (received.length > 512 || !(await equalSecret(received, secret))) return reply({ error:'unauthorized' }, 401);
   const headers = { apikey:key, Authorization:'Bearer ' + key, 'content-type':'application/json' };
+  let sourceId: string | null = null;
+  let previous: string | null = null;
+  const recordRun = async (status: 'skipped' | 'failed', errorMessage?: string) => {
+    if (!sourceId) return;
+    try {
+      await fetch(url + '/rest/v1/catalog_sync_runs', {
+        method: 'POST', headers, signal: AbortSignal.timeout(5000),
+        body: JSON.stringify({source_id: sourceId, status, finished_at: new Date().toISOString(),
+          checksum_before: previous, checksum_after: status === 'skipped' ? previous : null,
+          error_message: errorMessage ?? null}),
+      });
+    } catch { /* Do not hide the original error. */ }
+  };
   try {
-    const current = await fetch(url + '/rest/v1/wahapedia_aos_sync_state?select=source_updated_at&singleton=eq.true', { headers, signal: AbortSignal.timeout(15000) });
+    const current = await fetch(url + '/rest/v1/catalog_sources?select=id,last_checksum&slug=eq.wahapedia-aos4', { headers, signal: AbortSignal.timeout(15000) });
     if (!current.ok) throw new Error('state HTTP ' + current.status);
     const state = await current.json();
-    const snapshot = await fetchSnapshot(state[0]?.source_updated_at);
-    if (snapshot.unchanged) return reply({ status:'unchanged', sourceUpdatedAt:snapshot.sourceUpdatedAt });
+    if (!state[0]?.id) throw new Error('Wahapedia source missing; apply migration first');
+    sourceId = state[0].id;
+    previous = state[0].last_checksum;
+    const snapshot = await fetchSnapshot(previous);
+    if (snapshot.unchanged) {
+      await recordRun('skipped');
+      return reply({ status:'unchanged', sourceUpdatedAt:snapshot.sourceUpdatedAt });
+    }
     const applied = await fetch(url + '/rest/v1/rpc/apply_wahapedia_aos_snapshot', {
       method:'POST', headers, signal:AbortSignal.timeout(30000),
       body:JSON.stringify({p_source_updated_at:snapshot.sourceUpdatedAt,p_rows:snapshot.rows})
@@ -35,6 +54,7 @@ Deno.serve(async (req: Request) => {
   } catch (e) {
     // eslint-disable-next-line no-console
     console.error('Wahapedia sync failed:', e instanceof Error ? e.message : 'unknown error');
+    await recordRun('failed', (e instanceof Error ? e.message : 'unknown error').slice(0, 300));
     return reply({ error:'sync_failed' }, 502);
   }
 });

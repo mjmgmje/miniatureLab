@@ -8,11 +8,28 @@ describe('router', () => {
     expect(root?.redirect).toBe('/tabs/explore');
   });
 
-  it('expone las cinco pestañas y proyectos desde Colección', () => {
+  it('expone las cuatro pestañas y proyectos desde Colección', () => {
     const paths = router.getRoutes().map((route) => route.path);
     for (const tabPath of TAB_PATHS) {
       expect(paths).toContain(tabPath);
     }
+    expect(TAB_PATHS).not.toContain('/tabs/lab');
     expect(paths).toContain('/tabs/collection/projects');
+    expect(paths).toContain('/tabs/collection/custom/new');
+    expect(paths).toContain('/tabs/collection/catalog');
+    expect(paths).toContain('/tabs/collection/projects/new');
+    expect(paths).toContain('/tabs/collection/:id');
+    expect(paths).toContain('/tabs/collection/projects/:id');
+    expect(paths).toContain('/tabs/paints/new');
+    expect(paths).toContain('/tabs/paints/catalog');
+    expect(paths).toContain('/tabs/paints/:id');
+    expect(paths).toContain('/tabs/lab/recipes/:id');
+    expect(paths).toContain('/tabs/lab/:id');
+  });
+
+  it('expone login y el callback de OAuth', () => {
+    const paths = router.getRoutes().map((route) => route.path);
+    expect(paths).toContain('/login');
+    expect(paths).toContain('/auth/callback');
   });
 });

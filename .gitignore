@@ -28,6 +28,8 @@ npm-debug.log*
 .env
 .env.*
 !.env.example
+supabase/.temp
+supabase/.branches
 
 # Capacitor native projects are generated locally when needed
 /ios

@@ -7,11 +7,11 @@ La fuente publica un [export CSV](https://wahapedia.ru/aos4/the-rules/data-expor
 - Comprueba Last_update.csv (GMT+3), omite fuentes sin cambios, descarga Factions.csv y Warscrolls.csv (UTF-8, delimitador |) y verifica que la versión no haya cambiado durante el proceso.
 - Persiste nombres EN, facciones, roles, flag virtual, referencias, perfiles numéricos disponibles y URL exacta de ficha. Conserva IDs y marca registros retirados sin borrarlos. No sobrescribe colecciones ni fotos privadas.
 - El export revisado NO tiene campos de foto ni imagen de ficha, ni nombres traducidos al español. Las fichas de muestra son HTML; sus iconos no son fotografías de miniaturas. Abrir la ficha original en navegador (p. ej. Capacitor Browser); no sacar capturas masivas ni inventar enlaces, traducciones o fotografías. Para fotos/fichas en imagen usar archivos propios o autorizados en el almacenamiento privado de la app. No asumir permiso de terceros para copiar sus recursos.
-- Tabla de staging aislada: wahapedia_aos_catalog. Cursor debe integrarla con el esquema local de la aplicación antes de publicarla. En Explorar listar active=true e is_virtual=false; mostrar opciones para regimientos, variantes y otros tipos si se desea. Permitir que varias fichas se referencien desde una miniatura; no eliminar la colección cuando se retire una ficha.
+- Integración con el esquema de fase 2 existente: games, factions, catalog_sources, catalog_miniatures, catalog_external_ids, catalog_assets y catalog_sync_runs. No crea una tabla paralela. Omite registros virtuales, mantiene UUID de catálogo estables y conserva asociaciones personales. Los regimientos no virtuales se clasifican como other. Explorar y Añadir desde catálogo comparten búsqueda y filtros.
 
 ## Instalación
 
-1. Revisa la migración `supabase/migrations/20261220150000_wahapedia_catalog.sql`. Si ya existe un esquema de catálogo en tu rama, acuerda con Cursor la integración y evita duplicarlo. Aplica la migración en el proyecto correcto por CLI o SQL Editor.
+1. Revisa la migración `supabase/migrations/20261220210000_wahapedia_catalog.sql`. Aplica esta migración después de las migraciones de fase 2, 4 y 5 en el proyecto correcto por CLI o SQL Editor. Si llegaste a ejecutar la antigua migración aislada de la PR, no borres tablas sin revisar su contenido: esta migración no depende de ellas.
 2. Genera un valor secreto aleatorio (p. ej. `openssl rand -hex 32`) y guárdalo de forma segura.
 3. En Supabase Dashboard > Edge Functions > Secrets, crea `WAHAPEDIA_SYNC_SECRET` con ese valor. Las credenciales de servicio las proporciona el entorno de la plataforma, nunca Ionic.
 4. Vincula el CLI al proyecto si aún no está vinculado y despliega:
@@ -31,9 +31,11 @@ La fuente publica un [export CSV](https://wahapedia.ru/aos4/the-rules/data-expor
    Ejemplo para zsh de macOS. Una segunda ejecución sin cambios debe retornar status unchanged.
 6. Comprueba en SQL Editor:
    ```sql
-   select count(*) as active_records, count(*) filter (where not is_virtual) as non_virtual
-   from public.wahapedia_aos_catalog where active;
-   select * from public.wahapedia_aos_sync_state;
+   select count(*) as active_records
+   from public.catalog_miniatures m join public.catalog_sources s on s.id=m.source_id
+   where m.status='active' and s.slug='wahapedia-aos4';
+   select r.* from public.catalog_sync_runs r join public.catalog_sources s on s.id=r.source_id
+   where s.slug='wahapedia-aos4' order by r.started_at desc;
    ```
 
 ## Actualización automática diaria
@@ -54,11 +56,11 @@ select cron.schedule('wahapedia-aos-daily', '0 4 * * *', $job$
 $job$);
 ```
 
-04:00 UTC diariamente; el Free plan puede pausarse y la sincronización no se ejecutará mientras esté pausado. Comprueba Logs de Edge Functions y Cron, y que last_synced_at cambia cuando hay nueva versión. El cron es servidor-servidor: no exponer su secreto al cliente. La tabla solo permite lectura a usuarios autenticados; si MiniatureLab tiene una allowlist de usuarios, ajusta la política de lectura a la misma.
+04:00 UTC diariamente; el Free plan puede pausarse y la sincronización no se ejecutará mientras esté pausado. Comprueba Logs de Edge Functions y Cron, y que catalog_sources.last_success_at cambia cuando hay nueva versión. El cron es servidor-servidor: no exponer su secreto al cliente. Se mantienen las políticas RLS y allowlist existentes.
 
 ## Integración Ionic
 
-Usando el cliente Supabase autenticado, consulta `wahapedia_aos_catalog` con filtros active=true, is_virtual=false, faction_external_id y búsqueda ilike por name_en. Pagina con range y orden estable por name_en, external_id. Mostrar warscroll_url como enlace y fuente. Las fotos y fichas aportadas por el usuario deben quedar en sus tablas y buckets privados. Los títulos EN no deben presentarse como traducciones oficiales. Si necesitas un catálogo general, usa un adaptador o mapeo por external_id y no copies datos manualmente.
+La pantalla Explorar y Añadir desde catálogo reutilizan CatalogBrowser.vue con búsqueda, filtros por facción y carga visual progresiva. El servicio obtiene el catálogo activo en páginas de 500, evitando el límite predeterminado de PostgREST. El enlace original se almacena en catalog_assets como external_link y se muestra en la pestaña Ficha de CollectionItemPage.vue ya existente. Las imágenes propias y esquemas privados no se modifican. Los títulos EN no se presentan como traducciones oficiales.
 
 ## Tests
 
