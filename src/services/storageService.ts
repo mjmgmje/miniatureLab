@@ -70,3 +70,11 @@ export async function removePrivateFile(storagePath: string): Promise<void> {
   const supabase = requireClient();
   await supabase.storage.from(PRIVATE_BUCKET).remove([storagePath]);
 }
+
+/** Reference images are stored outside each user's private uploads. */
+export async function createCatalogSignedUrl(storagePath: string): Promise<string | null> {
+  const { data, error } = await requireClient().storage
+    .from('catalog-reference')
+    .createSignedUrl(storagePath, 60 * 30);
+  return error ? null : (data?.signedUrl ?? null);
+}
