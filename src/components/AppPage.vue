@@ -3,7 +3,7 @@
     <ion-header :translucent="true">
       <ion-toolbar>
         <ion-buttons v-if="showBack" slot="start">
-          <ion-back-button default-href="/tabs/collection" :text="t('common.backToCollection')" />
+          <ion-back-button :default-href="backHref" :text="backText || t('common.backToCollection')" />
         </ion-buttons>
         <ion-title>{{ title }}</ion-title>
       </ion-toolbar>
@@ -40,9 +40,13 @@ withDefaults(
   defineProps<{
     title: string;
     showBack?: boolean;
+    backHref?: string;
+    backText?: string;
   }>(),
   {
     showBack: false,
+    backHref: '/tabs/collection',
+    backText: '',
   },
 );
 

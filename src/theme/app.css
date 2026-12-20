@@ -97,3 +97,97 @@ ion-tab-button {
   font-size: 0.9rem;
   line-height: 1.45;
 }
+
+.ml-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ml-toolbar {
+  display: grid;
+  gap: 10px;
+}
+
+.ml-card {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  gap: 12px;
+  padding: 12px;
+  align-items: center;
+  text-decoration: none;
+  color: inherit;
+}
+
+.ml-card-body {
+  display: grid;
+  gap: 4px;
+}
+
+.ml-card h2,
+.ml-card h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.ml-thumb {
+  width: 72px;
+  height: 72px;
+  border-radius: 12px;
+  object-fit: cover;
+  background: rgba(139, 92, 246, 0.18);
+}
+
+.ml-thumb-fallback {
+  display: grid;
+  place-items: center;
+  color: var(--ml-text-muted);
+  font-size: 0.75rem;
+  text-align: center;
+  padding: 6px;
+}
+
+.ml-form {
+  display: grid;
+  gap: 12px;
+}
+
+.ml-photo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+}
+
+.ml-photo-grid img,
+.ml-cover {
+  width: 100%;
+  border-radius: 12px;
+  object-fit: cover;
+}
+
+.ml-cover {
+  max-height: 220px;
+}
+
+.ml-progress {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(248, 245, 255, 0.12);
+  overflow: hidden;
+}
+
+.ml-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--ml-action);
+}
+
+.ml-file {
+  display: grid;
+  gap: 6px;
+}
+
+ion-item {
+  --background: transparent;
+  --color: var(--ml-text);
+}

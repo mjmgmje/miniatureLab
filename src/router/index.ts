@@ -49,9 +49,34 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/CollectionPage.vue'),
       },
       {
+        path: 'collection/custom/new',
+        name: 'custom-miniature',
+        component: () => import('@/views/CustomMiniaturePage.vue'),
+      },
+      {
+        path: 'collection/catalog',
+        name: 'catalog-add',
+        component: () => import('@/views/CatalogAddPage.vue'),
+      },
+      {
         path: 'collection/projects',
         name: 'projects',
         component: () => import('@/views/ProjectsPage.vue'),
+      },
+      {
+        path: 'collection/projects/new',
+        name: 'project-new',
+        component: () => import('@/views/ProjectFormPage.vue'),
+      },
+      {
+        path: 'collection/projects/:id',
+        name: 'project-detail',
+        component: () => import('@/views/ProjectDetailPage.vue'),
+      },
+      {
+        path: 'collection/:id',
+        name: 'collection-item',
+        component: () => import('@/views/CollectionItemPage.vue'),
       },
       {
         path: 'lab',
