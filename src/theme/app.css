@@ -629,6 +629,121 @@ ion-item {
   margin: 0;
 }
 
+.ml-sheet-card {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+}
+
+.ml-sheet-card h2 {
+  margin: 0;
+}
+
+.ml-sheet-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ml-sheet-points {
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--ml-chip);
+  color: var(--ml-text);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.ml-sheet-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ml-sheet-stat {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-width: 0;
+  text-align: center;
+}
+
+.ml-sheet-stat ion-icon {
+  font-size: 1.35rem;
+  color: var(--ml-plus);
+}
+
+.ml-sheet-stat span {
+  font-size: 0.72rem;
+}
+
+.ml-sheet-stat strong {
+  font-size: 1.15rem;
+}
+
+.ml-sheet-extra {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ml-sheet-extra p {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--ml-search);
+}
+
+.ml-sheet-extra span {
+  font-size: 0.75rem;
+}
+
+.ml-sheet-source {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.ml-sheet-doc {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  background: var(--ml-chip);
+  color: var(--ml-plus);
+  font-size: 1.6rem;
+}
+
+.ml-sheet-actions {
+  display: grid;
+  gap: 8px;
+}
+
+.ml-sheet-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--ml-border);
+  border-radius: 12px;
+  color: var(--ml-text);
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.ml-sheet-link ion-icon {
+  flex: 0 0 auto;
+  color: var(--ml-text-muted);
+}
+
 .ml-palette {
   display: flex;
   flex-wrap: wrap;

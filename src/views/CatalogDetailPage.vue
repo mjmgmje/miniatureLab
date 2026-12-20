@@ -30,15 +30,9 @@
         <p v-if="ownedCount" class="ml-note">
           {{ ownedCount === 1 ? t('explore.inCollectionOne') : t('explore.inCollectionMany', { count: ownedCount }) }}
         </p>
-        <a
-          v-if="sheetLink"
-          class="ml-text-button"
-          :href="sheetLink"
-          target="_blank"
-          rel="noreferrer"
-        >
-          {{ t('item.openOriginal') }}
-        </a>
+      </section>
+      <MiniatureSheetPanel :sheet="catalogSheet" />
+      <section class="ml-surface ml-form ion-padding">
         <ion-select
           :label="t('item.project')"
           label-placement="stacked"
@@ -68,8 +62,11 @@ import { useRoute, useRouter } from 'vue-router';
 
 import AppPage from '@/components/AppPage.vue';
 import EmptyState from '@/components/EmptyState.vue';
+import MiniatureSheetPanel from '@/components/MiniatureSheetPanel.vue';
 import { catalogDisplayName, catalogSubtitle } from '@/domain/catalog';
+import type { CatalogSheet } from '@/domain/catalogSheet';
 import { getCatalogMiniature, type CatalogMiniatureOption } from '@/services/catalogLookupService';
+import { getCatalogSheet } from '@/services/catalogSheetService';
 import { listCatalogAssets, resolveCatalogImageUrl } from '@/services/collectionService';
 import { useAppStore } from '@/stores/app';
 import { useCollectionStore } from '@/stores/collection';
@@ -87,7 +84,7 @@ const loading = ref(true);
 const busy = ref(false);
 const entry = ref<CatalogMiniatureOption | null>(null);
 const imageUrl = ref<string | null>(null);
-const sheetLink = ref<string | null>(null);
+const catalogSheet = ref<CatalogSheet | null>(null);
 const projectId = ref('');
 const message = ref<string | null>(null);
 
@@ -118,7 +115,7 @@ async function load(): Promise<void> {
     await Promise.all([collectionStore.refresh(), projectsStore.refresh()]);
     entry.value = await getCatalogMiniature(id);
     imageUrl.value = collectionStore.catalogImageUrls[id] ?? null;
-    sheetLink.value = null;
+    catalogSheet.value = null;
     if (!entry.value) {
       return;
     }
@@ -126,7 +123,7 @@ async function load(): Promise<void> {
     if (!imageUrl.value) {
       imageUrl.value = await resolveCatalogImageUrl(assets);
     }
-    sheetLink.value = assets.find((asset) => asset.kind === 'external_link')?.externalUrl ?? null;
+    catalogSheet.value = await getCatalogSheet(entry.value.id);
   } catch (error) {
     message.value = error instanceof Error ? error.message : t('collection.loadError');
   } finally {
