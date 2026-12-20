@@ -7,12 +7,16 @@
       width="28"
       height="28"
     >
-    <span>{{ t('app.name') }}</span>
+    <span>{{ label || t('app.name') }}</span>
   </div>
 </template>
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
+
+defineProps<{
+  label?: string;
+}>();
 
 const { t } = useI18n();
 </script>

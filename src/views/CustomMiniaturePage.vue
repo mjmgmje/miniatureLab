@@ -1,57 +1,120 @@
 <template>
-  <AppPage :title="t('custom.title')" show-back>
+  <AppPage :title="t('custom.title')" show-back title-placement="brand">
     <EmptyState
       v-if="!collectionStore.configured"
       :title="t('custom.title')"
       :body="t('collection.supabaseMissing')"
     />
 
-    <form v-else class="ml-surface ml-form ion-padding" @submit.prevent="onSubmit">
-      <p class="ml-note">{{ t('custom.intro') }}</p>
-      <p class="ml-note">{{ t('custom.noAi') }}</p>
-      <ion-input
-        :label="t('custom.name')"
-        label-placement="stacked"
-        :value="name"
-        @ion-input="name = String($event.detail.value ?? '')"
-      />
-      <label class="ml-file">
-        <span>{{ t('custom.image') }}</span>
-        <input type="file" accept="image/jpeg,image/png,image/webp" @change="onImage">
+    <form v-else class="ml-custom-form" @submit.prevent="onSubmit('save')">
+      <label class="ml-custom-photo">
+        <input
+          class="ml-visually-hidden"
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          @change="onImage"
+        >
+        <img
+          v-if="imagePreview"
+          class="ml-custom-photo-preview"
+          :src="imagePreview"
+          :alt="t('custom.addPhoto')"
+        >
+        <template v-else>
+          <ion-icon :icon="cameraOutline" />
+          <strong>{{ t('custom.addPhoto') }}</strong>
+          <span>{{ t('custom.photoHint') }}</span>
+        </template>
       </label>
-      <ion-input
-        :label="t('custom.game')"
-        label-placement="stacked"
-        :value="gameOrCategory"
-        @ion-input="gameOrCategory = String($event.detail.value ?? '')"
-      />
-      <ion-textarea
-        :label="t('custom.description')"
-        label-placement="stacked"
-        :value="description"
-        @ion-input="description = String($event.detail.value ?? '')"
-      />
-      <ion-textarea
-        :label="t('custom.scheme')"
-        label-placement="stacked"
-        :value="scheme"
-        @ion-input="scheme = String($event.detail.value ?? '')"
-      />
-      <label class="ml-file">
-        <span>{{ t('custom.rulesheet') }} ({{ t('common.optional') }})</span>
-        <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" @change="onRulesheet">
+
+      <label class="ml-custom-field">
+        <span>{{ t('custom.name') }}</span>
+        <input
+          v-model="name"
+          type="text"
+          :placeholder="t('custom.namePlaceholder')"
+        >
       </label>
+
+      <label class="ml-custom-field">
+        <span>{{ t('custom.game') }}</span>
+        <input
+          v-model="gameOrCategory"
+          type="text"
+          :placeholder="t('custom.gamePlaceholder')"
+        >
+      </label>
+
+      <label class="ml-custom-field">
+        <span>{{ t('custom.descriptionOptional') }}</span>
+        <textarea
+          v-model="description"
+          rows="3"
+          :placeholder="t('custom.descriptionPlaceholder')"
+        />
+      </label>
+
+      <section class="ml-custom-scheme">
+        <h2>{{ t('custom.scheme') }}</h2>
+        <div class="ml-custom-scheme-actions">
+          <button
+            class="ml-scheme-cta-primary"
+            type="button"
+            :disabled="busy"
+            @click="onSubmit('ai')"
+          >
+            <ion-icon :icon="sparklesOutline" />
+            {{ t('item.generateAi') }}
+          </button>
+          <button
+            class="ml-scheme-cta-secondary"
+            type="button"
+            :disabled="busy"
+            @click="onSubmit('manual')"
+          >
+            <ion-icon :icon="addOutline" />
+            {{ t('custom.createScheme') }}
+          </button>
+        </div>
+      </section>
+
+      <label class="ml-custom-rulesheet">
+        <input
+          class="ml-visually-hidden"
+          type="file"
+          accept="image/jpeg,image/png,image/webp,application/pdf"
+          @change="onRulesheet"
+        >
+        <ion-icon class="ml-custom-rulesheet-icon" :icon="documentTextOutline" />
+        <span class="ml-custom-rulesheet-copy">
+          <strong>{{ t('custom.rulesheet') }}</strong>
+          <span>{{ rulesheet?.name || t('custom.rulesheetHint') }}</span>
+        </span>
+        <span class="ml-custom-rulesheet-add">
+          <ion-icon :icon="addOutline" />
+        </span>
+      </label>
+
       <p v-if="formError" class="ml-note">{{ formError }}</p>
-      <ion-button type="submit" color="secondary" :disabled="busy">
+
+      <button class="ml-custom-save" type="submit" :disabled="busy">
+        <ion-icon :icon="checkmarkOutline" />
         {{ t('custom.save') }}
-      </ion-button>
+      </button>
     </form>
   </AppPage>
 </template>
 
 <script setup lang="ts">
-import { IonButton, IonInput, IonTextarea } from '@ionic/vue';
-import { ref } from 'vue';
+import { IonIcon } from '@ionic/vue';
+import {
+  addOutline,
+  cameraOutline,
+  checkmarkOutline,
+  documentTextOutline,
+  sparklesOutline,
+} from 'ionicons/icons';
+import { onBeforeUnmount, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
@@ -60,6 +123,8 @@ import EmptyState from '@/components/EmptyState.vue';
 import { validateCustomMiniature } from '@/domain/customMiniature';
 import { useCollectionStore } from '@/stores/collection';
 
+type CustomSaveAction = 'save' | 'manual' | 'ai';
+
 const { t } = useI18n();
 const router = useRouter();
 const collectionStore = useCollectionStore();
@@ -67,8 +132,8 @@ const collectionStore = useCollectionStore();
 const name = ref('');
 const gameOrCategory = ref('');
 const description = ref('');
-const scheme = ref('');
 const image = ref<File | null>(null);
+const imagePreview = ref('');
 const rulesheet = ref<File | null>(null);
 const formError = ref<string | null>(null);
 const busy = ref(false);
@@ -76,6 +141,10 @@ const busy = ref(false);
 function onImage(event: Event): void {
   const input = event.target as HTMLInputElement;
   image.value = input.files?.[0] ?? null;
+  if (imagePreview.value) {
+    URL.revokeObjectURL(imagePreview.value);
+  }
+  imagePreview.value = image.value ? URL.createObjectURL(image.value) : '';
 }
 
 function onRulesheet(event: Event): void {
@@ -83,13 +152,13 @@ function onRulesheet(event: Event): void {
   rulesheet.value = input.files?.[0] ?? null;
 }
 
-async function onSubmit(): Promise<void> {
+async function onSubmit(action: CustomSaveAction): Promise<void> {
   formError.value = null;
   const validation = validateCustomMiniature({
     name: name.value,
     gameOrCategory: gameOrCategory.value,
     description: description.value,
-    scheme: scheme.value,
+    scheme: '',
     hasImage: image.value !== null,
   });
 
@@ -115,15 +184,26 @@ async function onSubmit(): Promise<void> {
       name: name.value,
       gameOrCategory: gameOrCategory.value,
       description: description.value,
-      scheme: scheme.value,
+      scheme: '',
       image: image.value,
       rulesheet: rulesheet.value,
     });
-    await router.replace(`/tabs/collection/${created.id}`);
+    const query = action === 'ai'
+      ? '?generateScheme=1'
+      : action === 'manual'
+        ? '?createScheme=1'
+        : '';
+    await router.replace(`/tabs/collection/${created.id}${query}`);
   } catch (error) {
     formError.value = error instanceof Error ? error.message : t('collection.loadError');
   } finally {
     busy.value = false;
   }
 }
+
+onBeforeUnmount(() => {
+  if (imagePreview.value) {
+    URL.revokeObjectURL(imagePreview.value);
+  }
+});
 </script>

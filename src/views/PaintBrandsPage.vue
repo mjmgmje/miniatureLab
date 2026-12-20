@@ -10,10 +10,13 @@
       :body="t('paints.supabaseMissing')"
     />
     <template v-else>
-      <p v-if="paintsStore.loading" class="ml-note">{{ t('common.loading') }}</p>
       <p v-if="paintsStore.errorMessage" class="ml-note">{{ paintsStore.errorMessage }}</p>
+      <LoadFade :pending="showSkeleton">
+        <template #pending>
+          <LoadingSkeleton variant="list" :count="3" />
+        </template>
       <EmptyState
-        v-if="!paintsStore.loading && brands.length === 0"
+        v-if="brands.length === 0"
         :show-chip="false"
         :title="t('profile.paintBrandsEmpty')"
         :body="t('paints.emptyBody')"
@@ -29,6 +32,7 @@
         <span class="ml-settings-value">{{ brand.count }}</span>
         <ion-icon :icon="chevronForwardOutline" />
       </button>
+      </LoadFade>
     </template>
   </AppPage>
 </template>
@@ -42,6 +46,8 @@ import { useRouter } from 'vue-router';
 
 import AppPage from '@/components/AppPage.vue';
 import EmptyState from '@/components/EmptyState.vue';
+import LoadFade from '@/components/LoadFade.vue';
+import LoadingSkeleton from '@/components/LoadingSkeleton.vue';
 import { catalogBrandNames } from '@/domain/paint';
 import { usePaintsStore } from '@/stores/paints';
 
@@ -54,6 +60,9 @@ const brands = computed(() =>
     name,
     count: paintsStore.catalog.filter((paint) => paint.brandName === name).length,
   })),
+);
+const showSkeleton = computed(
+  () => paintsStore.loading && paintsStore.catalog.length === 0,
 );
 
 onIonViewWillEnter(() => {

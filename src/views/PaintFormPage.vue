@@ -10,67 +10,69 @@
       :title="t('paints.addManual')"
       :body="t('paints.supabaseMissing')"
     />
-    <form v-else class="ml-surface ml-form ion-padding" @submit.prevent="onSubmit">
+    <form v-else class="ml-paint-edit" @submit.prevent="onSubmit">
       <p class="ml-note">{{ t('paints.manualIntro') }}</p>
-      <ion-input
-        :label="t('paints.name')"
-        label-placement="stacked"
-        :value="name"
-        @ion-input="name = String($event.detail.value ?? '')"
-      />
-      <ion-input
-        :label="t('paints.brand')"
-        label-placement="stacked"
-        :value="brand"
-        @ion-input="brand = String($event.detail.value ?? '')"
-      />
-      <ion-input
-        :label="t('paints.reference')"
-        label-placement="stacked"
-        :value="reference"
-        @ion-input="reference = String($event.detail.value ?? '')"
-      />
-      <ion-input
-        :label="t('paints.hex')"
-        label-placement="stacked"
-        :value="hex"
-        placeholder="#RRGGBB"
-        @ion-input="hex = String($event.detail.value ?? '')"
-      />
-      <ion-select
-        :label="t('paints.status')"
-        label-placement="stacked"
-        :value="status"
-        interface="popover"
-        @ion-change="onStatus"
-      >
-        <ion-select-option v-for="entry in statuses" :key="entry" :value="entry">
-          {{ t(`paintStatus.${entry}`) }}
-        </ion-select-option>
-      </ion-select>
-      <ion-textarea
-        :label="t('paints.notes')"
-        label-placement="stacked"
-        :value="notes"
-        @ion-input="notes = String($event.detail.value ?? '')"
-      />
+      <label class="ml-paint-field">
+        <span>{{ t('paints.name') }}</span>
+        <input v-model="name" type="text">
+      </label>
+      <label class="ml-paint-field">
+        <span>{{ t('paints.brand') }}</span>
+        <input v-model="brand" type="text">
+      </label>
+      <label class="ml-paint-field">
+        <span>{{ t('paints.reference') }}</span>
+        <input v-model="reference" type="text">
+      </label>
+      <label class="ml-paint-field">
+        <span>{{ t('paints.hex') }}</span>
+        <input v-model="hex" type="text" placeholder="#RRGGBB">
+      </label>
+      <div class="ml-paint-field">
+        <span>{{ t('paints.status') }}</span>
+        <button
+          class="ml-paint-status-field"
+          type="button"
+          @click="statusOpen = true"
+        >
+          <span class="ml-status-dot" :data-status="status" />
+          <span>{{ t(`paintStatusLabel.${status}`) }}</span>
+          <ion-icon :icon="chevronDownOutline" aria-hidden="true" />
+        </button>
+      </div>
+      <label class="ml-paint-field">
+        <span>{{ t('paints.notes') }}</span>
+        <textarea
+          v-model="notes"
+          rows="4"
+          :placeholder="t('paints.notesPlaceholder')"
+        />
+      </label>
       <p v-if="formError" class="ml-note">{{ formError }}</p>
-      <ion-button type="submit" color="primary" :disabled="busy">
+      <button class="ml-paint-save" type="submit" :disabled="busy">
         {{ t('paints.save') }}
-      </ion-button>
+      </button>
     </form>
+
+    <ion-action-sheet
+      :is-open="statusOpen"
+      :header="t('paints.status')"
+      :buttons="statusButtons"
+      @did-dismiss="statusOpen = false"
+    />
   </AppPage>
 </template>
 
 <script setup lang="ts">
-import { IonButton, IonInput, IonSelect, IonSelectOption, IonTextarea } from '@ionic/vue';
-import { ref } from 'vue';
+import { IonActionSheet, IonIcon } from '@ionic/vue';
+import { chevronDownOutline } from 'ionicons/icons';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
 import AppPage from '@/components/AppPage.vue';
 import EmptyState from '@/components/EmptyState.vue';
-import { PAINT_STATUSES, isPaintStatus, validateManualPaint, type PaintStatus } from '@/domain/paint';
+import { PAINT_STATUSES, validateManualPaint, type PaintStatus } from '@/domain/paint';
 import { usePaintsStore } from '@/stores/paints';
 
 const { t } = useI18n();
@@ -86,13 +88,20 @@ const status = ref<PaintStatus>('available');
 const notes = ref('');
 const formError = ref<string | null>(null);
 const busy = ref(false);
+const statusOpen = ref(false);
 
-function onStatus(event: CustomEvent<{ value?: string }>): void {
-  const value = event.detail.value ?? '';
-  if (isPaintStatus(value)) {
-    status.value = value;
-  }
-}
+const statusButtons = computed(() => [
+  ...statuses.map((entry) => ({
+    text: t(`paintStatusLabel.${entry}`),
+    handler: () => {
+      status.value = entry;
+    },
+  })),
+  {
+    text: t('common.cancel'),
+    role: 'cancel' as const,
+  },
+]);
 
 async function onSubmit(): Promise<void> {
   formError.value = null;

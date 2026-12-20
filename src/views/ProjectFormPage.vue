@@ -10,64 +10,53 @@
       :title="t('projects.create')"
       :body="t('projects.supabaseMissing')"
     />
-    <form v-else class="ml-surface ml-form ion-padding" @submit.prevent="onSubmit">
-      <ion-input
-        :label="t('projects.name')"
-        label-placement="stacked"
-        :value="name"
-        @ion-input="name = String($event.detail.value ?? '')"
-      />
-      <ion-textarea
-        :label="t('projects.description')"
-        label-placement="stacked"
-        :value="description"
-        @ion-input="description = String($event.detail.value ?? '')"
-      />
-      <ion-select
-        :label="t('projects.game')"
-        label-placement="stacked"
-        :value="gameId"
-        interface="popover"
-        @ion-change="onGame"
-      >
-        <ion-select-option value="">{{ t('common.none') }}</ion-select-option>
-        <ion-select-option v-for="game in collectionStore.games" :key="game.id" :value="game.id">
-          {{ locale === 'en' ? game.nameEn : game.nameEs }}
-        </ion-select-option>
-      </ion-select>
-      <ion-select
-        :label="t('projects.faction')"
-        label-placement="stacked"
-        :value="factionId"
-        interface="popover"
-        @ion-change="factionId = String($event.detail.value ?? '')"
-      >
-        <ion-select-option value="">{{ t('projects.noFaction') }}</ion-select-option>
-        <ion-select-option
-          v-for="faction in visibleFactions"
-          :key="faction.id"
-          :value="faction.id"
-        >
-          {{ locale === 'en' ? faction.nameEn : (faction.nameEs || faction.nameEn) }}
-        </ion-select-option>
-      </ion-select>
+    <form v-else class="ml-paint-edit" @submit.prevent="onSubmit">
+      <label class="ml-paint-field">
+        <span>{{ t('projects.name') }}</span>
+        <input v-model="name" type="text">
+      </label>
+      <label class="ml-paint-field">
+        <span>{{ t('projects.description') }}</span>
+        <textarea v-model="description" rows="4" />
+      </label>
+      <div class="ml-paint-field">
+        <span>{{ t('projects.game') }}</span>
+        <button class="ml-paint-status-field" type="button" @click="gameOpen = true">
+          <span>{{ selectedGameName }}</span>
+          <ion-icon :icon="chevronDownOutline" aria-hidden="true" />
+        </button>
+      </div>
+      <div class="ml-paint-field">
+        <span>{{ t('projects.faction') }}</span>
+        <button class="ml-paint-status-field" type="button" @click="factionOpen = true">
+          <span>{{ selectedFactionName }}</span>
+          <ion-icon :icon="chevronDownOutline" aria-hidden="true" />
+        </button>
+      </div>
       <p v-if="formError" class="ml-note">{{ formError }}</p>
-      <ion-button type="submit" color="secondary" :disabled="busy">
+      <button class="ml-btn-primary" type="submit" :disabled="busy">
         {{ t('common.save') }}
-      </ion-button>
+      </button>
     </form>
+
+    <ion-action-sheet
+      :is-open="gameOpen"
+      :header="t('projects.game')"
+      :buttons="gameButtons"
+      @did-dismiss="gameOpen = false"
+    />
+    <ion-action-sheet
+      :is-open="factionOpen"
+      :header="t('projects.faction')"
+      :buttons="factionButtons"
+      @did-dismiss="factionOpen = false"
+    />
   </AppPage>
 </template>
 
 <script setup lang="ts">
-import {
-  IonButton,
-  IonInput,
-  IonSelect,
-  IonSelectOption,
-  IonTextarea,
-  onIonViewWillEnter,
-} from '@ionic/vue';
+import { IonActionSheet, IonIcon, onIonViewWillEnter } from '@ionic/vue';
+import { chevronDownOutline } from 'ionicons/icons';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
@@ -92,19 +81,62 @@ const gameId = ref('');
 const factionId = ref('');
 const formError = ref<string | null>(null);
 const busy = ref(false);
+const gameOpen = ref(false);
+const factionOpen = ref(false);
 
 const visibleFactions = computed(() =>
   collectionStore.factions.filter((faction) => !gameId.value || faction.gameId === gameId.value),
 );
+const selectedGameName = computed(() => {
+  const game = collectionStore.games.find((entry) => entry.id === gameId.value);
+  if (!game) {
+    return t('common.none');
+  }
+  return locale.value === 'en' ? game.nameEn : game.nameEs;
+});
+const selectedFactionName = computed(() => {
+  const faction = visibleFactions.value.find((entry) => entry.id === factionId.value);
+  if (!faction) {
+    return t('projects.noFaction');
+  }
+  return locale.value === 'en' ? faction.nameEn : (faction.nameEs || faction.nameEn);
+});
+const gameButtons = computed(() => [
+  {
+    text: t('common.none'),
+    handler: () => {
+      gameId.value = '';
+      factionId.value = '';
+    },
+  },
+  ...collectionStore.games.map((game) => ({
+    text: locale.value === 'en' ? game.nameEn : game.nameEs,
+    handler: () => {
+      gameId.value = game.id;
+      factionId.value = '';
+    },
+  })),
+  { text: t('common.cancel'), role: 'cancel' as const },
+]);
+const factionButtons = computed(() => [
+  {
+    text: t('projects.noFaction'),
+    handler: () => {
+      factionId.value = '';
+    },
+  },
+  ...visibleFactions.value.map((faction) => ({
+    text: locale.value === 'en' ? faction.nameEn : (faction.nameEs || faction.nameEn),
+    handler: () => {
+      factionId.value = faction.id;
+    },
+  })),
+  { text: t('common.cancel'), role: 'cancel' as const },
+]);
 
 onIonViewWillEnter(() => {
   void collectionStore.refresh();
 });
-
-function onGame(event: CustomEvent<{ value?: string }>): void {
-  gameId.value = String(event.detail.value ?? '');
-  factionId.value = '';
-}
 
 async function onSubmit(): Promise<void> {
   formError.value = null;

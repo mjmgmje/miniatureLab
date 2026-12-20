@@ -10,9 +10,9 @@
       <h2>{{ t('auth.loginTitle') }}</h2>
       <p class="ml-muted">{{ t('auth.loginBody') }}</p>
       <p v-if="authStore.errorMessage" class="ml-note">{{ authStore.errorMessage }}</p>
-      <ion-button color="secondary" router-link="/login">
+      <router-link class="ml-btn-primary" to="/login">
         {{ t('auth.googleButton') }}
-      </ion-button>
+      </router-link>
     </section>
 
     <template v-else>
@@ -67,21 +67,21 @@
         <ion-toolbar>
           <ion-title>{{ t('profile.displayName') }}</ion-title>
           <ion-buttons slot="end">
-            <ion-button @click="nameOpen = false">{{ t('common.close') }}</ion-button>
+            <button class="ml-modal-close" type="button" @click="nameOpen = false">
+              {{ t('common.close') }}
+            </button>
           </ion-buttons>
         </ion-toolbar>
       </ion-header>
       <ion-content>
         <div class="ml-filter-sheet">
-          <ion-input
-            :label="t('profile.displayName')"
-            label-placement="stacked"
-            :value="displayName"
-            @ion-input="displayName = String($event.detail.value ?? '')"
-          />
-          <ion-button color="primary" :disabled="authStore.busy" @click="onSaveProfile">
+          <label class="ml-paint-field">
+            <span>{{ t('profile.displayName') }}</span>
+            <input v-model="displayName" type="text">
+          </label>
+          <button class="ml-btn-primary" type="button" :disabled="authStore.busy" @click="onSaveProfile">
             {{ t('profile.saveProfile') }}
-          </ion-button>
+          </button>
         </div>
       </ion-content>
     </ion-modal>
@@ -113,12 +113,10 @@
 import {
   IonActionSheet,
   IonAlert,
-  IonButton,
   IonButtons,
   IonContent,
   IonHeader,
   IonIcon,
-  IonInput,
   IonModal,
   IonTitle,
   IonToolbar,

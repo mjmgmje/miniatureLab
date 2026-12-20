@@ -79,29 +79,61 @@ export function recipeProgress(recipe: PaintingRecipe): number {
   return Math.round((done / steps.length) * 100);
 }
 
-export function missingPaintLabels(
+export interface MissingPaint {
+  label: string;
+  hex: string | null;
+}
+
+export function missingPaintEntries(
   recipe: PaintingRecipe,
   ownedPaintIds: Set<string>,
   ownedLabels: Set<string>,
-): string[] {
-  const missing = new Set<string>();
+): MissingPaint[] {
+  const missing = new Map<string, MissingPaint>();
   for (const zone of recipe.zones) {
     for (const step of zone.steps) {
       for (const paint of step.paints) {
         if (paint.paintId && ownedPaintIds.has(paint.paintId)) {
           continue;
         }
-        const label = paint.label.trim().toLocaleLowerCase('es');
-        if (label && ownedLabels.has(label)) {
+        const label = paint.label.trim();
+        const key = label.toLocaleLowerCase('es');
+        if (!label || ownedLabels.has(key) || missing.has(key)) {
           continue;
         }
-        if (paint.label.trim()) {
-          missing.add(paint.label.trim());
-        }
+        missing.set(key, { label, hex: normalizePaintHex(paint.hex) });
       }
     }
   }
-  return [...missing].sort((left, right) => left.localeCompare(right, 'es'));
+  return [...missing.values()].sort((left, right) => left.label.localeCompare(right.label, 'es'));
+}
+
+export function missingPaintLabels(
+  recipe: PaintingRecipe,
+  ownedPaintIds: Set<string>,
+  ownedLabels: Set<string>,
+): string[] {
+  return missingPaintEntries(recipe, ownedPaintIds, ownedLabels).map((paint) => paint.label);
+}
+
+export function zonePaletteHexes(zone: RecipeZone, limit = 3): string[] {
+  const hexes: string[] = [];
+  for (const step of zone.steps) {
+    const stepHex = normalizePaintHex(step.approxColor);
+    if (stepHex && !hexes.includes(stepHex)) {
+      hexes.push(stepHex);
+    }
+    for (const paint of step.paints) {
+      const hex = normalizePaintHex(paint.hex);
+      if (hex && !hexes.includes(hex)) {
+        hexes.push(hex);
+      }
+    }
+    if (hexes.length >= limit) {
+      return hexes.slice(0, limit);
+    }
+  }
+  return hexes.slice(0, limit);
 }
 
 export function isPaintHex(value: string): boolean {

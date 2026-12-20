@@ -1,7 +1,7 @@
 <template>
   <ion-page>
     <ion-header>
-      <div class="ml-header" :class="{ 'is-compact': titlePlacement === 'content' }">
+      <div class="ml-header" :class="{ 'is-compact': titlePlacement !== 'header' }">
         <div class="ml-header-brand-row">
           <button
             v-if="showBack"
@@ -12,7 +12,7 @@
           >
             <ion-icon :icon="chevronBackOutline" />
           </button>
-          <BrandMark />
+          <BrandMark :label="titlePlacement === 'brand' ? title : undefined" />
         </div>
         <div v-if="titlePlacement === 'header'" class="ml-header-title-row">
           <div>
@@ -53,7 +53,7 @@ const props = withDefaults(
     showBack?: boolean;
     backHref?: string;
     backText?: string;
-    titlePlacement?: 'header' | 'content';
+    titlePlacement?: 'header' | 'content' | 'brand';
   }>(),
   {
     subtitle: '',
