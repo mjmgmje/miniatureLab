@@ -9,13 +9,21 @@ import {
   addStepPaint,
   createRecipeForScheme,
   createScheme,
+  deleteRecipeStep,
+  deleteRecipeZone,
   deleteScheme,
+  deleteStepPaint,
   getRecipe,
   getScheme,
   listSchemes,
   listSchemesForMiniature,
   setStepDone,
+  updateRecipeStep,
+  updateRecipeStepOrder,
+  updateRecipeZone,
+  updateRecipeZoneOrder,
   updateScheme,
+  updateStepPaintParts,
 } from '@/services/labService';
 
 export const useLabStore = defineStore('lab', () => {
@@ -121,6 +129,38 @@ export const useLabStore = defineStore('lab', () => {
     await setStepDone(versionId, stepId, done);
   }
 
+  async function renameZone(id: string, name: string): Promise<void> {
+    await updateRecipeZone(id, name);
+  }
+
+  async function removeZone(id: string): Promise<void> {
+    await deleteRecipeZone(id);
+  }
+
+  async function reorderZones(ids: string[]): Promise<void> {
+    await Promise.all(ids.map((id, index) => updateRecipeZoneOrder(id, index)));
+  }
+
+  async function renameStep(id: string, name: string): Promise<void> {
+    await updateRecipeStep(id, name);
+  }
+
+  async function removeStep(id: string): Promise<void> {
+    await deleteRecipeStep(id);
+  }
+
+  async function reorderSteps(ids: string[]): Promise<void> {
+    await Promise.all(ids.map((id, index) => updateRecipeStepOrder(id, index)));
+  }
+
+  async function savePaintParts(id: string, parts: number | null): Promise<void> {
+    await updateStepPaintParts(id, parts);
+  }
+
+  async function removePaint(id: string): Promise<void> {
+    await deleteStepPaint(id);
+  }
+
   return {
     configured,
     loading,
@@ -140,5 +180,13 @@ export const useLabStore = defineStore('lab', () => {
     addStep,
     addPaint,
     toggleStep,
+    renameZone,
+    removeZone,
+    reorderZones,
+    renameStep,
+    removeStep,
+    reorderSteps,
+    savePaintParts,
+    removePaint,
   };
 });

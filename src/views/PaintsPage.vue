@@ -43,25 +43,36 @@
     />
 
     <template v-else>
-      <p v-if="paintsStore.loading" class="ml-note">{{ t('common.loading') }}</p>
       <p v-if="paintsStore.errorMessage" class="ml-note">{{ paintsStore.errorMessage }}</p>
 
-      <EmptyState
-        v-if="!paintsStore.loading && paintsStore.paints.length === 0"
-        :show-chip="false"
-        :title="t('paints.emptyInventoryTitle')"
-        :body="t('paints.emptyInventoryBody')"
+      <LoadFade :pending="showSkeleton">
+        <template #pending>
+          <LoadingSkeleton variant="list" />
+        </template>
+
+      <section
+        v-if="paintsStore.paints.length === 0"
+        class="ml-paints-empty"
       >
-        <ion-button color="primary" router-link="/tabs/paints/catalog">
-          {{ t('paints.addFromCatalog') }}
-        </ion-button>
-        <ion-button fill="outline" router-link="/tabs/paints/new">
-          {{ t('paints.addManual') }}
-        </ion-button>
-      </EmptyState>
+        <img
+          class="ml-paints-empty-art"
+          src="/paints-empty.png"
+          alt=""
+        >
+        <h2>{{ t('paints.emptyInventoryTitle') }}</h2>
+        <p>{{ t('paints.emptyInventoryBody') }}</p>
+        <router-link class="ml-paints-empty-primary" to="/tabs/paints/catalog">
+          <ion-icon :icon="layersOutline" aria-hidden="true" />
+          {{ t('paints.exploreCatalog') }}
+        </router-link>
+        <router-link class="ml-paints-empty-secondary" to="/tabs/paints/new">
+          <ion-icon :icon="addOutline" aria-hidden="true" />
+          {{ t('paints.addManually') }}
+        </router-link>
+      </section>
 
       <EmptyState
-        v-else-if="!paintsStore.loading && paintsStore.visiblePaints.length === 0"
+        v-else-if="paintsStore.visiblePaints.length === 0"
         :show-chip="false"
         :title="t('paints.emptyFilteredTitle')"
         :body="t('paints.emptyFilteredBody')"
@@ -102,6 +113,7 @@
           <ion-icon class="ml-chevron" :icon="chevronForwardOutline" />
         </router-link>
       </section>
+      </LoadFade>
     </template>
 
     <ion-modal :is-open="filtersOpen" @did-dismiss="filtersOpen = false">
@@ -109,7 +121,9 @@
         <ion-toolbar>
           <ion-title>{{ t('paints.filters') }}</ion-title>
           <ion-buttons slot="end">
-            <ion-button @click="filtersOpen = false">{{ t('common.close') }}</ion-button>
+            <button class="ml-modal-close" type="button" @click="filtersOpen = false">
+              {{ t('common.close') }}
+            </button>
           </ion-buttons>
         </ion-toolbar>
       </ion-header>
@@ -127,9 +141,9 @@
               {{ t(`paintStatus.${status}`) }}
             </ion-select-option>
           </ion-select>
-          <ion-button fill="outline" @click="resetFilters">
+          <button class="ml-btn-secondary" type="button" @click="resetFilters">
             {{ t('paints.clearFilters') }}
-          </ion-button>
+          </button>
         </div>
       </ion-content>
     </ion-modal>
@@ -146,7 +160,6 @@
 <script setup lang="ts">
 import {
   IonActionSheet,
-  IonButton,
   IonButtons,
   IonContent,
   IonHeader,
@@ -164,6 +177,7 @@ import {
   chevronForwardOutline,
   chevronUpOutline,
   funnelOutline,
+  layersOutline,
   searchOutline,
 } from 'ionicons/icons';
 import { computed, reactive, ref } from 'vue';
@@ -172,6 +186,8 @@ import { useRouter } from 'vue-router';
 
 import AppPage from '@/components/AppPage.vue';
 import EmptyState from '@/components/EmptyState.vue';
+import LoadFade from '@/components/LoadFade.vue';
+import LoadingSkeleton from '@/components/LoadingSkeleton.vue';
 import {
   PAINT_STATUSES,
   groupUserPaintsByStatus,
@@ -195,8 +211,14 @@ const addOpen = ref(false);
 const collapsed = reactive<Partial<Record<PaintStatus, boolean>>>({});
 
 const groups = computed(() => groupUserPaintsByStatus(paintsStore.visiblePaints));
+const showSkeleton = computed(
+  () => paintsStore.loading && paintsStore.paints.length === 0,
+);
 const filtersActive = computed(() => hasActivePaintFilters(paintsStore.filters));
 const countLabel = computed(() => {
+  if (showSkeleton.value) {
+    return '';
+  }
   const count = paintsStore.paints.length;
   return count === 1 ? t('paints.countOne') : t('paints.countMany', { count });
 });

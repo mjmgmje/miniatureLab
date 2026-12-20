@@ -25,9 +25,11 @@ describe('router', () => {
     expect(paths).toContain('/tabs/paints/new');
     expect(paths).toContain('/tabs/paints/catalog');
     expect(paths).toContain('/tabs/paints/:id');
-    expect(paths).toContain('/tabs/lab/recipes/:id');
-    expect(paths).toContain('/tabs/lab/:id');
     expect(paths).toContain('/tabs/profile/brands');
+    const legacyScheme = router.getRoutes().find((route) => route.path === '/tabs/lab/:id');
+    const legacyRecipe = router.getRoutes().find((route) => route.path === '/tabs/lab/recipes/:id');
+    expect(legacyScheme?.redirect).toBe('/tabs/collection');
+    expect(legacyRecipe?.redirect).toBe('/tabs/collection');
   });
 
   it('expone login y el callback de OAuth', () => {

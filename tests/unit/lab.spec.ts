@@ -4,8 +4,10 @@ import {
   applyResolvedPaintColors,
   filterSchemes,
   formatPaintMix,
+  missingPaintEntries,
   missingPaintLabels,
   recipePaletteHexes,
+  zonePaletteHexes,
   recipeProgress,
   resolvePaintHex,
   sortSchemesForChoice,
@@ -122,6 +124,13 @@ describe('laboratorio', () => {
         new Set(['pintura de inventario', 'pintura manual']),
       ),
     ).toEqual([]);
+    expect(
+      missingPaintEntries(recipe(), new Set(['catalog-1']), new Set(['pintura de inventario'])),
+    ).toEqual([{ label: 'Pintura manual', hex: null }]);
+  });
+
+  it('toma hasta tres colores de una zona', () => {
+    expect(zonePaletteHexes(recipe().zones[0]!)).toEqual(['#336699']);
   });
 
   it('reúne los colores reales de la receta y formatea las mezclas', () => {

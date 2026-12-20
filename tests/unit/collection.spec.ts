@@ -5,6 +5,7 @@ import {
   DEFAULT_COLLECTION_FILTERS,
   filterCollection,
   groupCollectionByStatus,
+  isCustomMiniature,
   projectProgress,
   sortCollection,
   type CollectionFilters,
@@ -122,7 +123,12 @@ describe('colección', () => {
 });
 
 describe('miniatura personalizada', () => {
-  it('exige nombre, juego o categoría e imagen, sin IA', () => {
+  it('distingue una mini propia de una importada del catálogo', () => {
+    expect(isCustomMiniature(item({ id: 'custom' }))).toBe(true);
+    expect(isCustomMiniature(item({ id: 'imported', catalogMiniatureId: 'cat-1' }))).toBe(false);
+  });
+
+  it('exige nombre, juego o categoría e imagen', () => {
     expect(validateCustomMiniature({
       name: '',
       gameOrCategory: 'Otra',

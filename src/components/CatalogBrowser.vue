@@ -18,7 +18,10 @@
         {{ locale === 'en' ? entry.nameEn : (entry.nameEs || entry.nameEn) }}
       </ion-select-option>
     </ion-select>
-    <p v-if="collectionStore.catalogLoading" class="ml-note">{{ t('common.loading') }}</p>
+    <LoadingSkeleton
+      v-if="collectionStore.catalogLoading && collectionStore.catalog.length === 0"
+      variant="list"
+    />
     <p v-if="collectionStore.catalogError" class="ml-note" role="alert">{{ collectionStore.catalogError }}</p>
     <EmptyState
       v-if="!collectionStore.catalogLoading && !collectionStore.catalogError && !filtered.length"
@@ -53,6 +56,7 @@ import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import EmptyState from '@/components/EmptyState.vue';
+import LoadingSkeleton from '@/components/LoadingSkeleton.vue';
 import type { CatalogMiniatureOption } from '@/services/catalogLookupService';
 import { useAppStore } from '@/stores/app';
 import { useCollectionStore } from '@/stores/collection';

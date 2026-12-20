@@ -10,16 +10,18 @@
       :title="t('projects.title')"
       :body="t('projects.supabaseMissing')"
     />
-    <p v-else-if="loading" class="ml-note">{{ t('common.loading') }}</p>
+    <LoadFade v-else :pending="loading && !project">
+      <template #pending>
+        <LoadingSkeleton variant="form" />
+      </template>
     <EmptyState
-      v-else-if="!project"
+      v-if="!project"
       :show-chip="false"
       :title="t('projects.missing')"
       :body="t('projects.emptyBody')"
     />
     <template v-else>
-      <img v-if="coverUrl" class="ml-cover" :src="coverUrl" :alt="project.name">
-      <section class="ml-surface ml-form ion-padding">
+      <section class="ml-surface ml-project-progress">
         <p class="ml-note">
           {{ t('projects.progress') }}:
           {{ t('projects.progressValue', { value: progress }) }}
@@ -30,55 +32,52 @@
         <p class="ml-muted">
           {{ t('projects.finishedCount', { finished: finished, total: members.length }) }}
         </p>
-        <ion-input
-          :label="t('projects.name')"
-          label-placement="stacked"
-          :value="name"
-          @ion-input="name = String($event.detail.value ?? '')"
-        />
-        <ion-textarea
-          :label="t('projects.description')"
-          label-placement="stacked"
-          :value="description"
-          @ion-input="description = String($event.detail.value ?? '')"
-        />
-        <ion-select
-          :label="t('projects.game')"
-          label-placement="stacked"
-          :value="gameId"
-          interface="popover"
-          @ion-change="onGame"
-        >
-          <ion-select-option value="">{{ t('common.none') }}</ion-select-option>
-          <ion-select-option v-for="game in collectionStore.games" :key="game.id" :value="game.id">
-            {{ locale === 'en' ? game.nameEn : game.nameEs }}
-          </ion-select-option>
-        </ion-select>
-        <ion-select
-          :label="t('projects.faction')"
-          label-placement="stacked"
-          :value="factionId"
-          interface="popover"
-          @ion-change="factionId = String($event.detail.value ?? '')"
-        >
-          <ion-select-option value="">{{ t('projects.noFaction') }}</ion-select-option>
-          <ion-select-option v-for="faction in visibleFactions" :key="faction.id" :value="faction.id">
-            {{ locale === 'en' ? faction.nameEn : (faction.nameEs || faction.nameEn) }}
-          </ion-select-option>
-        </ion-select>
-        <label class="ml-file">
-          <span>{{ t('projects.cover') }}</span>
-          <input type="file" accept="image/jpeg,image/png,image/webp" @change="onCover">
+      </section>
+      <section class="ml-paint-edit">
+        <label class="ml-project-cover">
+          <input
+            class="ml-visually-hidden"
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            @change="onCover"
+          >
+          <img v-if="coverUrl" :src="coverUrl" :alt="project.name">
+          <template v-else>
+            <ion-icon :icon="imageOutline" aria-hidden="true" />
+            <strong>{{ t('projects.cover') }}</strong>
+            <span class="ml-muted">{{ t('projects.coverHint') }}</span>
+          </template>
         </label>
-        <p v-if="message" class="ml-note">{{ message }}</p>
-        <div class="ml-actions">
-          <ion-button color="secondary" :disabled="busy" @click="onSave">
-            {{ t('common.save') }}
-          </ion-button>
-          <ion-button color="danger" fill="outline" :disabled="busy" @click="confirmDelete = true">
-            {{ t('common.delete') }}
-          </ion-button>
+        <label class="ml-paint-field">
+          <span>{{ t('projects.name') }}</span>
+          <input v-model="name" type="text">
+        </label>
+        <label class="ml-paint-field">
+          <span>{{ t('projects.description') }}</span>
+          <textarea v-model="description" rows="4" />
+        </label>
+        <div class="ml-paint-field">
+          <span>{{ t('projects.game') }}</span>
+          <button class="ml-paint-status-field" type="button" @click="gameOpen = true">
+            <span>{{ selectedGameName }}</span>
+            <ion-icon :icon="chevronDownOutline" aria-hidden="true" />
+          </button>
         </div>
+        <div class="ml-paint-field">
+          <span>{{ t('projects.faction') }}</span>
+          <button class="ml-paint-status-field" type="button" @click="factionOpen = true">
+            <span>{{ selectedFactionName }}</span>
+            <ion-icon :icon="chevronDownOutline" aria-hidden="true" />
+          </button>
+        </div>
+        <p v-if="message" class="ml-note">{{ message }}</p>
+        <button class="ml-btn-primary" type="button" :disabled="busy" @click="onSave">
+          {{ t('paints.saveChanges') }}
+        </button>
+        <button class="ml-btn-danger" type="button" :disabled="busy" @click="confirmDelete = true">
+          <ion-icon :icon="trashOutline" aria-hidden="true" />
+          {{ t('projects.deleteProject') }}
+        </button>
       </section>
 
       <section class="ml-stack">
@@ -92,7 +91,7 @@
         <article
           v-for="item in members"
           :key="item.id"
-          class="ml-surface ml-catalog-card"
+          class="ml-surface ml-catalog-card is-compact"
         >
           <router-link class="ml-collection-card" :to="`/tabs/collection/${item.id}`">
             <img
@@ -106,15 +105,15 @@
               <h2>{{ collectionDisplayName(item, locale) }}</h2>
               <p class="ml-muted">{{ t(`status.${item.status}`) }}</p>
             </div>
-            <ion-icon class="ml-chevron" :icon="chevronForwardOutline" />
           </router-link>
           <button
-            class="ml-text-button"
+            class="ml-catalog-add"
             type="button"
             :disabled="busy"
+            :aria-label="t('projects.removeMiniature')"
             @click="onRemove(item.id)"
           >
-            {{ t('projects.removeMiniature') }}
+            <ion-icon :icon="removeOutline" aria-hidden="true" />
           </button>
         </article>
       </section>
@@ -148,7 +147,7 @@
         <article
           v-for="item in visibleAvailable"
           :key="`add-${item.id}`"
-          class="ml-surface ml-catalog-card"
+          class="ml-surface ml-catalog-card is-compact"
         >
           <router-link class="ml-collection-card" :to="`/tabs/collection/${item.id}`">
             <img
@@ -165,18 +164,20 @@
                 <span v-if="item.projectName"> · {{ item.projectName }}</span>
               </p>
             </div>
-            <ion-icon class="ml-chevron" :icon="chevronForwardOutline" />
           </router-link>
-          <ion-button
-            color="primary"
+          <button
+            class="ml-catalog-add"
+            type="button"
             :disabled="busy"
+            :aria-label="t('projects.addToProject')"
             @click="onAdd(item.id)"
           >
-            {{ t('projects.addToProject') }}
-          </ion-button>
+            <ion-icon :icon="addOutline" aria-hidden="true" />
+          </button>
         </article>
       </section>
     </template>
+    </LoadFade>
 
     <ion-alert
       :is-open="confirmDelete"
@@ -185,27 +186,44 @@
       :buttons="deleteButtons"
       @did-dismiss="confirmDelete = false"
     />
+    <ion-action-sheet
+      :is-open="gameOpen"
+      :header="t('projects.game')"
+      :buttons="gameButtons"
+      @did-dismiss="gameOpen = false"
+    />
+    <ion-action-sheet
+      :is-open="factionOpen"
+      :header="t('projects.faction')"
+      :buttons="factionButtons"
+      @did-dismiss="factionOpen = false"
+    />
   </AppPage>
 </template>
 
 <script setup lang="ts">
 import {
+  IonActionSheet,
   IonAlert,
-  IonButton,
   IonIcon,
-  IonInput,
-  IonSelect,
-  IonSelectOption,
-  IonTextarea,
   onIonViewWillEnter,
 } from '@ionic/vue';
-import { chevronForwardOutline, searchOutline } from 'ionicons/icons';
+import {
+  addOutline,
+  chevronDownOutline,
+  imageOutline,
+  removeOutline,
+  searchOutline,
+  trashOutline,
+} from 'ionicons/icons';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 
 import AppPage from '@/components/AppPage.vue';
 import EmptyState from '@/components/EmptyState.vue';
+import LoadFade from '@/components/LoadFade.vue';
+import LoadingSkeleton from '@/components/LoadingSkeleton.vue';
 import {
   collectionDisplayName,
   finishedCount,
@@ -236,6 +254,8 @@ const factionId = ref('');
 const addQuery = ref('');
 const message = ref<string | null>(null);
 const confirmDelete = ref(false);
+const gameOpen = ref(false);
+const factionOpen = ref(false);
 
 const members = computed(() =>
   project.value ? projectsStore.miniaturesFor(project.value.id) : [],
@@ -257,6 +277,50 @@ const visibleAvailable = computed(() => {
 const visibleFactions = computed(() =>
   collectionStore.factions.filter((faction) => !gameId.value || faction.gameId === gameId.value),
 );
+const selectedGameName = computed(() => {
+  const game = collectionStore.games.find((entry) => entry.id === gameId.value);
+  if (!game) {
+    return t('common.none');
+  }
+  return locale.value === 'en' ? game.nameEn : game.nameEs;
+});
+const selectedFactionName = computed(() => {
+  const faction = visibleFactions.value.find((entry) => entry.id === factionId.value);
+  if (!faction) {
+    return t('projects.noFaction');
+  }
+  return locale.value === 'en' ? faction.nameEn : (faction.nameEs || faction.nameEn);
+});
+const gameButtons = computed(() => [
+  {
+    text: t('common.none'),
+    handler: () => {
+      onGame('');
+    },
+  },
+  ...collectionStore.games.map((game) => ({
+    text: locale.value === 'en' ? game.nameEn : game.nameEs,
+    handler: () => {
+      onGame(game.id);
+    },
+  })),
+  { text: t('common.cancel'), role: 'cancel' as const },
+]);
+const factionButtons = computed(() => [
+  {
+    text: t('projects.noFaction'),
+    handler: () => {
+      factionId.value = '';
+    },
+  },
+  ...visibleFactions.value.map((faction) => ({
+    text: locale.value === 'en' ? faction.nameEn : (faction.nameEs || faction.nameEn),
+    handler: () => {
+      factionId.value = faction.id;
+    },
+  })),
+  { text: t('common.cancel'), role: 'cancel' as const },
+]);
 
 const deleteButtons = computed(() => [
   { text: t('common.cancel'), role: 'cancel' },
@@ -274,8 +338,11 @@ onIonViewWillEnter(() => {
 });
 
 async function load(): Promise<void> {
-  loading.value = true;
   const id = String(route.params.id ?? '');
+  if (project.value?.id !== id) {
+    loading.value = true;
+    project.value = null;
+  }
   try {
     await Promise.all([projectsStore.refresh(), collectionStore.refresh()]);
     project.value = await projectsStore.loadProject(id);
@@ -294,8 +361,8 @@ async function load(): Promise<void> {
   }
 }
 
-function onGame(event: CustomEvent<{ value?: string }>): void {
-  gameId.value = String(event.detail.value ?? '');
+function onGame(value: string): void {
+  gameId.value = value;
   factionId.value = '';
 }
 

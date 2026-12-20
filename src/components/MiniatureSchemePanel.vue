@@ -6,12 +6,26 @@
       :title="t('item.schemeEmptyTitle')"
       :body="t('item.schemeEmptyBody')"
     >
-      <ion-button color="primary" :disabled="busy" @click="$emit('create')">
-        {{ t('lab.create') }}
-      </ion-button>
-      <ion-button fill="outline" :disabled="busy" @click="$emit('generate')">
-        {{ t('item.generateAi') }}
-      </ion-button>
+      <div class="ml-scheme-empty-actions">
+        <button
+          class="ml-scheme-cta-primary"
+          type="button"
+          :disabled="busy"
+          @click="$emit('generate')"
+        >
+          <ion-icon :icon="sparklesOutline" />
+          {{ t('item.generateAi') }}
+        </button>
+        <button
+          class="ml-scheme-cta-secondary"
+          type="button"
+          :disabled="busy"
+          @click="$emit('create')"
+        >
+          <ion-icon :icon="addOutline" />
+          {{ t('lab.create') }}
+        </button>
+      </div>
     </EmptyState>
 
     <template v-else>
@@ -36,6 +50,7 @@
         :src="previewUrl"
         :alt="scheme.name"
       >
+
       <div class="ml-scheme-head">
         <div>
           <h2>{{ scheme.name }}</h2>
@@ -61,27 +76,75 @@
         </div>
       </div>
 
-      <p v-if="scheme.summary" class="ml-note">{{ scheme.summary }}</p>
-      <p v-if="legacyScheme" class="ml-note">{{ t('item.scheme') }}: {{ legacyScheme }}</p>
-      <p v-if="missing.length" class="ml-note">
-        {{ t('lab.missingPaints') }}: {{ missing.join(', ') }}
-      </p>
+      <section v-if="descriptionText" class="ml-surface ml-scheme-fold">
+        <button
+          class="ml-scheme-fold-toggle"
+          type="button"
+          :aria-expanded="descriptionOpen"
+          @click="descriptionOpen = !descriptionOpen"
+        >
+          <span>{{ descriptionOpen ? t('item.hideDescription') : t('item.viewDescription') }}</span>
+          <ion-icon :icon="descriptionOpen ? chevronUpOutline : chevronDownOutline" />
+        </button>
+        <p v-if="descriptionOpen" class="ml-scheme-fold-body">{{ descriptionText }}</p>
+      </section>
+
+      <section v-if="missing.length" class="ml-pending-banner">
+        <button
+          class="ml-pending-toggle"
+          type="button"
+          :aria-expanded="missingOpen"
+          @click="missingOpen = !missingOpen"
+        >
+          <span class="ml-pending-icon">
+            <ion-icon :icon="waterOutline" />
+          </span>
+          <span class="ml-pending-copy">
+            <strong>{{ pendingLabel }}</strong>
+            <span>{{ t('item.checkList') }}</span>
+          </span>
+          <ion-icon :icon="missingOpen ? chevronDownOutline : chevronForwardOutline" />
+        </button>
+        <ul v-if="missingOpen" class="ml-pending-list">
+          <li v-for="paint in missing" :key="paint.label" class="ml-paint-line">
+            <span
+              class="ml-step-swatch"
+              :class="{ 'is-unknown': !paint.hex }"
+              :style="swatchStyle(paint.hex)"
+            />
+            <span>{{ paint.label }}</span>
+          </li>
+        </ul>
+      </section>
+
+      <h3 class="ml-scheme-section-title">{{ t('item.paintZones') }}</h3>
 
       <section
         v-for="part in recipe?.zones ?? []"
         :key="part.id"
-        class="ml-surface ml-accordion"
+        class="ml-surface ml-zone-card"
       >
         <button
-          class="ml-accordion-toggle"
+          class="ml-zone-toggle"
           type="button"
-          :aria-expanded="openParts[part.id] !== false"
+          :aria-expanded="openParts[part.id] === true"
           @click="togglePart(part.id)"
         >
-          <span>{{ part.name }}</span>
-          <ion-icon :icon="openParts[part.id] === false ? chevronForwardOutline : chevronDownOutline" />
+          <span class="ml-zone-swatches">
+            <span
+              v-for="hex in zonePaletteHexes(part)"
+              :key="`${part.id}-${hex}`"
+              class="ml-zone-swatch"
+              :style="swatchStyle(hex)"
+            />
+          </span>
+          <span class="ml-zone-copy">
+            <strong>{{ part.name }}</strong>
+            <span>{{ t('item.layers', { count: part.steps.length }) }}</span>
+          </span>
+          <ion-icon :icon="openParts[part.id] === true ? chevronUpOutline : chevronForwardOutline" />
         </button>
-        <div v-if="openParts[part.id] !== false" class="ml-accordion-body">
+        <div v-if="openParts[part.id] === true" class="ml-zone-body">
           <p v-if="part.steps.length === 0" class="ml-note">{{ t('lab.emptySteps') }}</p>
           <article v-for="(layer, index) in part.steps" :key="layer.id" class="ml-step-card">
             <span class="ml-step-index">{{ index + 1 }}</span>
@@ -108,12 +171,19 @@
 
       <p v-if="recipe && recipe.zones.length === 0" class="ml-note">{{ t('lab.emptyZones') }}</p>
 
-      <div class="ml-actions">
-        <ion-button fill="outline" :disabled="busy" @click="$emit('generate')">
+      <div class="ml-scheme-cta">
+        <button class="ml-scheme-cta-primary" type="button" @click="$emit('consult')">
+          <ion-icon :icon="sparklesOutline" />
+          {{ t('item.consultAiShort') }}
+        </button>
+        <button
+          class="ml-scheme-cta-secondary"
+          type="button"
+          :disabled="busy"
+          @click="$emit('generate')"
+        >
+          <ion-icon :icon="colorPaletteOutline" />
           {{ t('item.changeScheme') }}
-        </ion-button>
-        <button class="ml-ai-button" type="button" @click="$emit('consult')">
-          {{ t('item.consultAi') }}
         </button>
       </div>
     </template>
@@ -121,14 +191,25 @@
 </template>
 
 <script setup lang="ts">
-import { IonButton, IonIcon } from '@ionic/vue';
-import { chevronDownOutline, chevronForwardOutline, ellipsisVerticalOutline } from 'ionicons/icons';
-import { computed, reactive } from 'vue';
+import { IonIcon } from '@ionic/vue';
+import {
+  addOutline,
+  chevronDownOutline,
+  chevronForwardOutline,
+  chevronUpOutline,
+  colorPaletteOutline,
+  ellipsisVerticalOutline,
+  sparklesOutline,
+  waterOutline,
+} from 'ionicons/icons';
+import { computed, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import EmptyState from '@/components/EmptyState.vue';
 import {
   recipePaletteHexes,
+  zonePaletteHexes,
+  type MissingPaint,
   type PaintingRecipe,
   type PaintingScheme,
   type RecipeStepPaint,
@@ -139,7 +220,7 @@ const props = defineProps<{
   scheme: PaintingScheme | null;
   previewUrl: string | null;
   recipe: PaintingRecipe | null;
-  missing: string[];
+  missing: MissingPaint[];
   legacyScheme: string;
   busy: boolean;
 }>();
@@ -154,11 +235,25 @@ defineEmits<{
 
 const { t } = useI18n();
 const openParts = reactive<Record<string, boolean>>({});
+const descriptionOpen = ref(false);
+const missingOpen = ref(false);
 
 const palette = computed(() => (props.recipe ? recipePaletteHexes(props.recipe) : []));
+const descriptionText = computed(() => {
+  const summary = props.scheme?.summary?.trim() ?? '';
+  if (summary) {
+    return summary;
+  }
+  return props.legacyScheme.trim();
+});
+const pendingLabel = computed(() =>
+  props.missing.length === 1
+    ? t('item.pendingPaintOne')
+    : t('item.pendingPaints', { count: props.missing.length }),
+);
 
 function togglePart(partId: string): void {
-  openParts[partId] = openParts[partId] === false;
+  openParts[partId] = openParts[partId] !== true;
 }
 
 function swatchStyle(hex: string | null): Record<string, string> {

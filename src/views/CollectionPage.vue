@@ -41,31 +41,37 @@
       :title="t('collection.emptyTitle')"
       :body="t('collection.supabaseMissing')"
     >
-      <ion-button router-link="/tabs/collection/projects" color="primary">
+      <router-link class="ml-btn-primary" to="/tabs/collection/projects">
         {{ t('collection.openProjects') }}
-      </ion-button>
+      </router-link>
     </EmptyState>
 
     <template v-else>
-      <p v-if="collectionStore.loading" class="ml-note">{{ t('common.loading') }}</p>
       <p v-if="collectionStore.errorMessage" class="ml-note">{{ collectionStore.errorMessage }}</p>
 
-      <EmptyState
-        v-if="!collectionStore.loading && collectionStore.items.length === 0"
-        :show-chip="false"
-        :title="t('collection.emptyTitle')"
-        :body="t('collection.emptyBody')"
+      <LoadFade :pending="showSkeleton">
+        <template #pending>
+          <LoadingSkeleton variant="list" />
+        </template>
+
+      <section
+        v-if="collectionStore.items.length === 0"
+        class="ml-collection-empty"
       >
-        <ion-button color="primary" router-link="/tabs/collection/catalog">
-          {{ t('collection.addFromCatalog') }}
-        </ion-button>
-        <ion-button fill="outline" router-link="/tabs/collection/custom/new">
-          {{ t('collection.addCustom') }}
-        </ion-button>
-      </EmptyState>
+        <h2>{{ t('collection.emptyTitle') }}</h2>
+        <p>{{ t('collection.emptyBody') }}</p>
+        <router-link class="ml-collection-empty-primary" to="/tabs/collection/catalog">
+          <ion-icon :icon="layersOutline" aria-hidden="true" />
+          {{ t('collection.exploreCatalog') }}
+        </router-link>
+        <router-link class="ml-collection-empty-secondary" to="/tabs/collection/custom/new">
+          <ion-icon :icon="addOutline" aria-hidden="true" />
+          {{ t('collection.addCustomShort') }}
+        </router-link>
+      </section>
 
       <EmptyState
-        v-else-if="!collectionStore.loading && collectionStore.visibleItems.length === 0"
+        v-else-if="collectionStore.visibleItems.length === 0"
         :show-chip="false"
         :title="t('collection.emptyFilteredTitle')"
         :body="t('collection.emptyFilteredBody')"
@@ -109,6 +115,7 @@
           <ion-icon class="ml-chevron" :icon="chevronForwardOutline" />
         </router-link>
       </section>
+      </LoadFade>
     </template>
 
     <ion-modal :is-open="filtersOpen" @did-dismiss="filtersOpen = false">
@@ -116,7 +123,9 @@
         <ion-toolbar>
           <ion-title>{{ t('collection.filters') }}</ion-title>
           <ion-buttons slot="end">
-            <ion-button @click="filtersOpen = false">{{ t('common.close') }}</ion-button>
+            <button class="ml-modal-close" type="button" @click="filtersOpen = false">
+              {{ t('common.close') }}
+            </button>
           </ion-buttons>
         </ion-toolbar>
       </ion-header>
@@ -182,9 +191,9 @@
             <ion-select-option value="created_at">{{ t('collection.sortCreated') }}</ion-select-option>
             <ion-select-option value="updated_at">{{ t('collection.sortUpdated') }}</ion-select-option>
           </ion-select>
-          <ion-button fill="outline" @click="resetFilters">
+          <button class="ml-btn-secondary" type="button" @click="resetFilters">
             {{ t('collection.clearFilters') }}
-          </ion-button>
+          </button>
         </div>
       </ion-content>
     </ion-modal>
@@ -201,7 +210,6 @@
 <script setup lang="ts">
 import {
   IonActionSheet,
-  IonButton,
   IonButtons,
   IonContent,
   IonHeader,
@@ -219,6 +227,7 @@ import {
   chevronForwardOutline,
   chevronUpOutline,
   funnelOutline,
+  layersOutline,
   searchOutline,
 } from 'ionicons/icons';
 import { computed, reactive, ref } from 'vue';
@@ -227,6 +236,8 @@ import { useRouter } from 'vue-router';
 
 import AppPage from '@/components/AppPage.vue';
 import EmptyState from '@/components/EmptyState.vue';
+import LoadFade from '@/components/LoadFade.vue';
+import LoadingSkeleton from '@/components/LoadingSkeleton.vue';
 import {
   COLLECTION_STATUSES,
   DEFAULT_COLLECTION_FILTERS,
@@ -256,8 +267,14 @@ const addOpen = ref(false);
 const collapsed = reactive<Partial<Record<CollectionStatus, boolean>>>({});
 
 const groups = computed(() => groupCollectionByStatus(collectionStore.visibleItems));
+const showSkeleton = computed(
+  () => collectionStore.loading && collectionStore.items.length === 0,
+);
 const filtersActive = computed(() => hasActiveCollectionFilters(collectionStore.filters));
 const countLabel = computed(() => {
+  if (showSkeleton.value) {
+    return '';
+  }
   const count = collectionStore.items.length;
   return count === 1
     ? t('collection.countOne')

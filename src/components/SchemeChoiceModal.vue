@@ -4,7 +4,9 @@
       <ion-toolbar>
         <ion-title>{{ t('item.generateAi') }}</ion-title>
         <ion-buttons slot="end">
-          <ion-button @click="$emit('close')">{{ t('common.close') }}</ion-button>
+          <button class="ml-modal-close" type="button" @click="$emit('close')">
+            {{ t('common.close') }}
+          </button>
         </ion-buttons>
       </ion-toolbar>
     </ion-header>
@@ -79,9 +81,9 @@
             />
           </div>
 
-          <ion-button color="primary" expand="block" :disabled="busy" @click="$emit('select', current)">
+          <button class="ml-btn-primary" type="button" :disabled="busy" @click="$emit('select', current)">
             {{ t('item.selectScheme') }}
-          </ion-button>
+          </button>
         </template>
       </div>
       <button
@@ -112,7 +114,6 @@
 
 <script setup lang="ts">
 import {
-  IonButton,
   IonButtons,
   IonContent,
   IonHeader,

@@ -16,10 +16,13 @@
       :body="t('projects.supabaseMissing')"
     />
     <template v-else>
-      <p v-if="projectsStore.loading" class="ml-note">{{ t('common.loading') }}</p>
       <p v-if="projectsStore.errorMessage" class="ml-note">{{ projectsStore.errorMessage }}</p>
+      <LoadFade :pending="showSkeleton">
+        <template #pending>
+          <LoadingSkeleton variant="list" />
+        </template>
       <EmptyState
-        v-if="!projectsStore.loading && projectsStore.projects.length === 0"
+        v-if="projectsStore.projects.length === 0"
         :show-chip="false"
         :title="t('projects.emptyTitle')"
         :body="t('projects.emptyBody')"
@@ -47,6 +50,7 @@
           </div>
         </div>
       </router-link>
+      </LoadFade>
     </template>
   </AppPage>
 </template>
@@ -54,14 +58,20 @@
 <script setup lang="ts">
 import { IonIcon, onIonViewWillEnter } from '@ionic/vue';
 import { addOutline } from 'ionicons/icons';
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import AppPage from '@/components/AppPage.vue';
 import EmptyState from '@/components/EmptyState.vue';
+import LoadFade from '@/components/LoadFade.vue';
+import LoadingSkeleton from '@/components/LoadingSkeleton.vue';
 import { useProjectsStore } from '@/stores/projects';
 
 const { t } = useI18n();
 const projectsStore = useProjectsStore();
+const showSkeleton = computed(
+  () => projectsStore.loading && projectsStore.projects.length === 0,
+);
 
 onIonViewWillEnter(() => {
   void projectsStore.refresh();

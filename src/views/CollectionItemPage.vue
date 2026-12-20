@@ -15,9 +15,12 @@
       :title="t('item.title')"
       :body="t('collection.supabaseMissing')"
     />
-    <p v-else-if="loading" class="ml-note">{{ t('common.loading') }}</p>
+    <LoadFade v-else :pending="loading && !item">
+      <template #pending>
+        <LoadingSkeleton variant="detail" />
+      </template>
     <EmptyState
-      v-else-if="!item"
+      v-if="!item"
       :show-chip="false"
       :title="t('item.missing')"
       :body="t('collection.emptyBody')"
@@ -56,42 +59,35 @@
         @consult="openConsult"
       />
 
-      <section v-else-if="tab === 'miniature'" class="ml-surface ml-form ion-padding">
-        <ion-input
-          :label="t('item.name')"
-          label-placement="stacked"
-          :value="pageTitle"
-          readonly
-        />
-        <ion-select
-          :label="t('collection.status')"
-          label-placement="stacked"
-          :value="status"
-          interface="popover"
-          @ion-change="onStatus"
-        >
-          <ion-select-option v-for="entry in statuses" :key="entry" :value="entry">
-            {{ t(`status.${entry}`) }}
-          </ion-select-option>
-        </ion-select>
-        <ion-select
-          :label="t('item.project')"
-          label-placement="stacked"
-          :value="projectId"
-          interface="popover"
-          @ion-change="onProject"
-        >
-          <ion-select-option value="">{{ t('collection.noProject') }}</ion-select-option>
-          <ion-select-option v-for="project in projectsStore.projects" :key="project.id" :value="project.id">
-            {{ project.name }}
-          </ion-select-option>
-        </ion-select>
-        <ion-textarea
-          :label="t('item.notes')"
-          label-placement="stacked"
-          :value="notes"
-          @ion-input="onNotes"
-        />
+      <section v-else-if="tab === 'miniature'" class="ml-paint-edit">
+        <label class="ml-paint-field">
+          <span>{{ t('item.name') }}</span>
+          <input :value="pageTitle" type="text" readonly>
+        </label>
+        <div class="ml-paint-field">
+          <span>{{ t('collection.status') }}</span>
+          <button class="ml-paint-status-field" type="button" @click="statusOpen = true">
+            <span class="ml-status-dot" :data-status="status" />
+            <span>{{ t(`status.${status}`) }}</span>
+            <ion-icon :icon="chevronDownOutline" aria-hidden="true" />
+          </button>
+        </div>
+        <div class="ml-paint-field">
+          <span>{{ t('item.project') }}</span>
+          <button class="ml-paint-status-field" type="button" @click="projectOpen = true">
+            <span>{{ selectedProjectName }}</span>
+            <ion-icon :icon="chevronDownOutline" aria-hidden="true" />
+          </button>
+        </div>
+        <label class="ml-paint-field">
+          <span>{{ t('item.notes') }}</span>
+          <textarea
+            :value="notes"
+            rows="4"
+            :placeholder="t('item.notesPlaceholder')"
+            @input="onNotesInput"
+          />
+        </label>
         <p v-if="message" class="ml-note">{{ message }}</p>
       </section>
 
@@ -104,6 +100,7 @@
         :custom-rulesheet-is-image="rulesheetIsImage"
       />
     </template>
+    </LoadFade>
 
     <SchemeChoiceModal
       :open="choiceOpen"
@@ -120,18 +117,27 @@
     <SchemeEditModal
       :open="schemeEditOpen"
       :busy="busy"
+      :title="schemeEditTitle"
       :scheme-name="schemeName"
       :scheme-summary="schemeSummary"
       :zone-name="zoneName"
       :recipe="recipe"
       :paints="paintsStore.paints"
+      :catalog="paintsStore.catalog"
       :message="message"
       @close="schemeEditOpen = false"
       @save-scheme="onSaveScheme"
       @add-zone="onAddZone"
       @add-step="onAddStep"
       @add-paint="onAddPaint"
-      @add-manual-paint="onAddManualPaint"
+      @rename-zone="onRenameZone"
+      @delete-zone="onDeleteZone"
+      @reorder-zones="onReorderZones"
+      @rename-step="onRenameStep"
+      @delete-step="onDeleteStep"
+      @reorder-steps="onReorderSteps"
+      @update-paint-parts="onUpdatePaintParts"
+      @delete-paint="onDeletePaint"
       @update:scheme-name="schemeName = $event"
       @update:scheme-summary="schemeSummary = $event"
       @update:zone-name="zoneName = $event"
@@ -142,7 +148,9 @@
         <ion-toolbar>
           <ion-title>{{ t('item.consultAi') }}</ion-title>
           <ion-buttons slot="end">
-            <ion-button @click="consultOpen = false">{{ t('common.close') }}</ion-button>
+            <button class="ml-modal-close" type="button" @click="consultOpen = false">
+              {{ t('common.close') }}
+            </button>
           </ion-buttons>
         </ion-toolbar>
       </ion-header>
@@ -152,19 +160,30 @@
             <p class="ml-muted">{{ entry.role === 'user' ? t('item.aiYou') : t('item.aiAssistant') }}</p>
             <p class="ml-note">{{ entry.content }}</p>
           </article>
-          <ion-textarea
-            :label="t('item.aiPrompt')"
-            label-placement="stacked"
-            :value="aiPrompt"
-            @ion-input="aiPrompt = String($event.detail.value ?? '')"
-          />
-          <ion-button color="primary" :disabled="busy" @click="onConsult">
+          <label class="ml-paint-field">
+            <span>{{ t('item.aiPrompt') }}</span>
+            <textarea v-model="aiPrompt" rows="4" />
+          </label>
+          <button class="ml-btn-primary" type="button" :disabled="busy" @click="onConsult">
             {{ t('item.consultAi') }}
-          </ion-button>
+          </button>
           <p v-if="aiMessage" class="ml-note">{{ aiMessage }}</p>
         </div>
       </ion-content>
     </ion-modal>
+
+    <ion-action-sheet
+      :is-open="statusOpen"
+      :header="t('collection.status')"
+      :buttons="statusButtons"
+      @did-dismiss="statusOpen = false"
+    />
+    <ion-action-sheet
+      :is-open="projectOpen"
+      :header="t('item.project')"
+      :buttons="projectButtons"
+      @did-dismiss="projectOpen = false"
+    />
 
     <ion-action-sheet
       :is-open="moreOpen"
@@ -202,28 +221,25 @@
 import {
   IonActionSheet,
   IonAlert,
-  IonButton,
   IonButtons,
   IonContent,
   IonHeader,
   IonIcon,
-  IonInput,
   IonModal,
-  IonSelect,
-  IonSelectOption,
-  IonTextarea,
   IonTitle,
   IonToolbar,
   onIonViewWillEnter,
   onIonViewWillLeave,
 } from '@ionic/vue';
-import { ellipsisVerticalOutline } from 'ionicons/icons';
+import { chevronDownOutline, ellipsisVerticalOutline } from 'ionicons/icons';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 
 import AppPage from '@/components/AppPage.vue';
 import EmptyState from '@/components/EmptyState.vue';
+import LoadFade from '@/components/LoadFade.vue';
+import LoadingSkeleton from '@/components/LoadingSkeleton.vue';
 import MiniatureSchemePanel from '@/components/MiniatureSchemePanel.vue';
 import MiniatureSheetPanel from '@/components/MiniatureSheetPanel.vue';
 import SchemeChoiceModal from '@/components/SchemeChoiceModal.vue';
@@ -231,7 +247,6 @@ import SchemeEditModal from '@/components/SchemeEditModal.vue';
 import {
   COLLECTION_STATUSES,
   collectionDisplayName,
-  isCollectionStatus,
   type CollectionItem,
   type CollectionStatus,
 } from '@/domain/collection';
@@ -239,7 +254,7 @@ import {
   applyResolvedPaintColors,
   isImagePath,
   isPdfPath,
-  missingPaintLabels,
+  missingPaintEntries,
   sortSchemesForChoice,
   validateSchemeName,
   type PaintColorSource,
@@ -292,6 +307,8 @@ const confirmDelete = ref(false);
 const confirmDeleteScheme = ref(false);
 const moreOpen = ref(false);
 const schemeMoreOpen = ref(false);
+const statusOpen = ref(false);
+const projectOpen = ref(false);
 let notesTimer: ReturnType<typeof setTimeout> | null = null;
 const tab = ref<DetailTab>('scheme');
 const schemes = ref<PaintingScheme[]>([]);
@@ -299,6 +316,8 @@ const activeSchemeId = ref('');
 const recipe = ref<PaintingRecipe | null>(null);
 const schemePreviewUrl = ref<string | null>(null);
 const schemeEditOpen = ref(false);
+const schemeEditTitle = ref('');
+const openedSchemeActionForId = ref('');
 const schemeName = ref('');
 const schemeSummary = ref('');
 const zoneName = ref('');
@@ -342,8 +361,39 @@ const missing = computed(() => {
   const ownedLabels = new Set(
     paintsStore.paints.map((paint) => paintDisplayName(paint).toLocaleLowerCase('es')),
   );
-  return missingPaintLabels(recipe.value, ownedIds, ownedLabels);
+  return missingPaintEntries(recipe.value, ownedIds, ownedLabels);
 });
+const selectedProjectName = computed(() =>
+  projectsStore.projects.find((project) => project.id === projectId.value)?.name
+    || t('collection.noProject'),
+);
+const statusButtons = computed(() => [
+  ...statuses.map((entry) => ({
+    text: t(`status.${entry}`),
+    handler: () => {
+      status.value = entry;
+      void saveNow();
+    },
+  })),
+  { text: t('common.cancel'), role: 'cancel' as const },
+]);
+const projectButtons = computed(() => [
+  {
+    text: t('collection.noProject'),
+    handler: () => {
+      projectId.value = '';
+      void saveNow();
+    },
+  },
+  ...projectsStore.projects.map((project) => ({
+    text: project.name,
+    handler: () => {
+      projectId.value = project.id;
+      void saveNow();
+    },
+  })),
+  { text: t('common.cancel'), role: 'cancel' as const },
+]);
 const moreButtons = computed(() => [
   {
     text: t('common.delete'),
@@ -371,7 +421,7 @@ const schemeMoreButtons = computed(() => [
   {
     text: t('item.edit'),
     handler: () => {
-      openSchemeEdit();
+      openSchemeEdit(t('item.editScheme'));
     },
   },
   {
@@ -406,9 +456,12 @@ onIonViewWillLeave(() => {
 });
 
 async function load(): Promise<void> {
-  loading.value = true;
-  message.value = null;
   const id = String(route.params.id ?? '');
+  if (item.value?.id !== id) {
+    loading.value = true;
+    item.value = null;
+  }
+  message.value = null;
   try {
     await Promise.all([projectsStore.refresh(), paintsStore.refresh()]);
     item.value = await collectionStore.loadItem(id);
@@ -445,6 +498,22 @@ async function load(): Promise<void> {
   } finally {
     loading.value = false;
   }
+
+  if (item.value && openedSchemeActionForId.value !== item.value.id) {
+    const createScheme = String(route.query.createScheme ?? '') === '1';
+    const generateScheme = String(route.query.generateScheme ?? '') === '1';
+    if (createScheme || generateScheme) {
+      openedSchemeActionForId.value = item.value.id;
+      await router.replace({ path: `/tabs/collection/${item.value.id}` });
+      if (generateScheme) {
+        await onGenerate();
+      } else if (schemes.value.length === 0) {
+        await onCreateScheme();
+      } else {
+        openSchemeEdit(t('lab.create'));
+      }
+    }
+  }
 }
 
 async function loadActiveRecipe(): Promise<void> {
@@ -465,21 +534,8 @@ function applyInventoryColors(): void {
   recipe.value = applyResolvedPaintColors(recipe.value, colorSources.value);
 }
 
-function onStatus(event: CustomEvent<{ value?: string }>): void {
-  const value = event.detail.value ?? '';
-  if (isCollectionStatus(value)) {
-    status.value = value;
-    void saveNow();
-  }
-}
-
-function onProject(event: CustomEvent<{ value?: string }>): void {
-  projectId.value = String(event.detail.value ?? '');
-  void saveNow();
-}
-
-function onNotes(event: CustomEvent<{ value?: string | null }>): void {
-  notes.value = String(event.detail.value ?? '');
+function onNotesInput(event: Event): void {
+  notes.value = (event.target as HTMLTextAreaElement).value;
   if (notesTimer) {
     clearTimeout(notesTimer);
   }
@@ -540,7 +596,7 @@ async function onCreateScheme(): Promise<void> {
     schemes.value = sortSchemesForChoice(await labStore.schemesFor(item.value.id));
     activeSchemeId.value = created.id;
     await loadActiveRecipe();
-    openSchemeEdit();
+    openSchemeEdit(t('lab.create'));
   } catch (error) {
     message.value = error instanceof Error ? error.message : t('lab.loadError');
   } finally {
@@ -553,9 +609,10 @@ async function onSelectScheme(id: string): Promise<void> {
   await loadActiveRecipe();
 }
 
-function openSchemeEdit(): void {
+function openSchemeEdit(title = t('item.editScheme')): void {
   schemeName.value = activeScheme.value?.name ?? '';
   schemeSummary.value = activeScheme.value?.summary ?? '';
+  schemeEditTitle.value = title;
   message.value = null;
   schemeEditOpen.value = true;
 }
@@ -577,6 +634,7 @@ async function onSaveScheme(): Promise<void> {
     schemes.value = schemes.value.map((entry) => (entry.id === updated.id ? updated : entry));
     schemeName.value = updated.name;
     schemeSummary.value = updated.summary ?? '';
+    schemeEditOpen.value = false;
     message.value = t('lab.saved');
   } catch (error) {
     message.value = error instanceof Error ? error.message : t('lab.loadError');
@@ -622,19 +680,32 @@ async function onAddStep(zoneId: string, name: string): Promise<void> {
   }
 }
 
-async function onAddPaint(stepId: string, userPaintId: string, parts: number | null): Promise<void> {
-  const paint = paintsStore.paints.find((entry) => entry.id === userPaintId);
-  if (!paint) {
+async function onAddPaint(
+  stepId: string,
+  paint: { paintId: string | null; label: string },
+  parts: number | null,
+): Promise<void> {
+  if (!paint.label.trim()) {
+    message.value = t('lab.paintRequired');
     return;
   }
   busy.value = true;
   try {
     await labStore.addPaint(stepId, {
       paintId: paint.paintId,
-      label: paintDisplayName(paint),
+      label: paint.label,
       parts,
     });
     await loadActiveRecipe();
+    const step = recipe.value?.zones.flatMap((zone) => zone.steps).find((entry) => entry.id === stepId);
+    if (step && step.paints.length > 1) {
+      for (const entry of step.paints) {
+        if (entry.parts == null) {
+          await labStore.savePaintParts(entry.id, 1);
+        }
+      }
+      await loadActiveRecipe();
+    }
   } catch (error) {
     message.value = error instanceof Error ? error.message : t('lab.loadError');
   } finally {
@@ -642,15 +713,107 @@ async function onAddPaint(stepId: string, userPaintId: string, parts: number | n
   }
 }
 
-async function onAddManualPaint(stepId: string, label: string, parts: number | null): Promise<void> {
-  if (!label.trim()) {
-    message.value = t('lab.paintRequired');
+async function refreshRecipe(): Promise<void> {
+  await loadActiveRecipe();
+}
+
+async function onRenameZone(zoneId: string, name: string): Promise<void> {
+  if (!name.trim()) {
+    message.value = t('lab.zoneRequired');
     return;
   }
   busy.value = true;
   try {
-    await labStore.addPaint(stepId, { paintId: null, label, parts });
-    await loadActiveRecipe();
+    await labStore.renameZone(zoneId, name);
+    await refreshRecipe();
+  } catch (error) {
+    message.value = error instanceof Error ? error.message : t('lab.loadError');
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function onDeleteZone(zoneId: string): Promise<void> {
+  busy.value = true;
+  try {
+    await labStore.removeZone(zoneId);
+    await refreshRecipe();
+  } catch (error) {
+    message.value = error instanceof Error ? error.message : t('lab.loadError');
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function onReorderZones(ids: string[]): Promise<void> {
+  busy.value = true;
+  try {
+    await labStore.reorderZones(ids);
+    await refreshRecipe();
+  } catch (error) {
+    message.value = error instanceof Error ? error.message : t('lab.loadError');
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function onRenameStep(stepId: string, name: string): Promise<void> {
+  if (!name.trim()) {
+    message.value = t('lab.stepRequired');
+    return;
+  }
+  busy.value = true;
+  try {
+    await labStore.renameStep(stepId, name);
+    await refreshRecipe();
+  } catch (error) {
+    message.value = error instanceof Error ? error.message : t('lab.loadError');
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function onDeleteStep(stepId: string): Promise<void> {
+  busy.value = true;
+  try {
+    await labStore.removeStep(stepId);
+    await refreshRecipe();
+  } catch (error) {
+    message.value = error instanceof Error ? error.message : t('lab.loadError');
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function onReorderSteps(_zoneId: string, ids: string[]): Promise<void> {
+  busy.value = true;
+  try {
+    await labStore.reorderSteps(ids);
+    await refreshRecipe();
+  } catch (error) {
+    message.value = error instanceof Error ? error.message : t('lab.loadError');
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function onUpdatePaintParts(paintId: string, parts: number | null): Promise<void> {
+  busy.value = true;
+  try {
+    await labStore.savePaintParts(paintId, parts);
+    await refreshRecipe();
+  } catch (error) {
+    message.value = error instanceof Error ? error.message : t('lab.loadError');
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function onDeletePaint(paintId: string): Promise<void> {
+  busy.value = true;
+  try {
+    await labStore.removePaint(paintId);
+    await refreshRecipe();
   } catch (error) {
     message.value = error instanceof Error ? error.message : t('lab.loadError');
   } finally {

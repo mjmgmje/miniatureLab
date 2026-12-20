@@ -18,15 +18,15 @@
           <p class="ml-muted">{{ t('auth.loginBody') }}</p>
           <p v-if="!authStore.configured" class="ml-note">{{ t('profile.supabaseMissing') }}</p>
           <p v-else-if="authStore.errorMessage" class="ml-note">{{ authStore.errorMessage }}</p>
-          <ion-button
+          <button
             v-if="authStore.configured"
-            expand="block"
-            color="primary"
+            class="ml-btn-primary"
+            type="button"
             :disabled="authStore.busy"
             @click="onLogin"
           >
             {{ t('auth.googleButton') }}
-          </ion-button>
+          </button>
         </section>
       </div>
     </ion-content>
@@ -34,7 +34,7 @@
 </template>
 
 <script setup lang="ts">
-import { IonButton, IonContent, IonHeader, IonPage } from '@ionic/vue';
+import { IonContent, IonHeader, IonPage } from '@ionic/vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 

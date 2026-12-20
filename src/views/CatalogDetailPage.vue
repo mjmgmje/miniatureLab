@@ -9,9 +9,12 @@
       :title="t('explore.title')"
       :body="t('collection.supabaseMissing')"
     />
-    <p v-else-if="loading" class="ml-note">{{ t('common.loading') }}</p>
+    <LoadFade v-else :pending="loading && !entry">
+      <template #pending>
+        <LoadingSkeleton variant="detail" />
+      </template>
     <EmptyState
-      v-else-if="!entry"
+      v-if="!entry"
       :show-chip="false"
       :title="t('explore.missing')"
       :body="t('explore.emptyBody')"
@@ -32,36 +35,46 @@
         </p>
       </section>
       <MiniatureSheetPanel :sheet="catalogSheet" />
-      <section class="ml-surface ml-form ion-padding">
-        <ion-select
-          :label="t('item.project')"
-          label-placement="stacked"
-          :value="projectId"
-          interface="popover"
-          @ion-change="projectId = String($event.detail.value ?? '')"
-        >
-          <ion-select-option value="">{{ t('collection.noProject') }}</ion-select-option>
-          <ion-select-option v-for="project in projectsStore.projects" :key="project.id" :value="project.id">
-            {{ project.name }}
-          </ion-select-option>
-        </ion-select>
-        <ion-button color="primary" :disabled="busy" @click="onAdd">
+      <section class="ml-paint-edit">
+        <div class="ml-paint-field">
+          <span>{{ t('item.project') }}</span>
+          <button
+            class="ml-paint-status-field"
+            type="button"
+            @click="projectOpen = true"
+          >
+            <span>{{ selectedProjectName }}</span>
+            <ion-icon :icon="chevronDownOutline" aria-hidden="true" />
+          </button>
+        </div>
+        <button class="ml-btn-primary" type="button" :disabled="busy" @click="onAdd">
           {{ t('catalogAdd.add') }}
-        </ion-button>
+        </button>
         <p v-if="message" class="ml-note">{{ message }}</p>
       </section>
     </template>
+    </LoadFade>
+
+    <ion-action-sheet
+      :is-open="projectOpen"
+      :header="t('item.project')"
+      :buttons="projectButtons"
+      @did-dismiss="projectOpen = false"
+    />
   </AppPage>
 </template>
 
 <script setup lang="ts">
-import { IonButton, IonSelect, IonSelectOption, onIonViewWillEnter } from '@ionic/vue';
+import { IonActionSheet, IonIcon, onIonViewWillEnter } from '@ionic/vue';
+import { chevronDownOutline } from 'ionicons/icons';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 
 import AppPage from '@/components/AppPage.vue';
 import EmptyState from '@/components/EmptyState.vue';
+import LoadFade from '@/components/LoadFade.vue';
+import LoadingSkeleton from '@/components/LoadingSkeleton.vue';
 import MiniatureSheetPanel from '@/components/MiniatureSheetPanel.vue';
 import { catalogDisplayName, catalogSubtitle } from '@/domain/catalog';
 import type { CatalogSheet } from '@/domain/catalogSheet';
@@ -86,7 +99,30 @@ const entry = ref<CatalogMiniatureOption | null>(null);
 const imageUrl = ref<string | null>(null);
 const catalogSheet = ref<CatalogSheet | null>(null);
 const projectId = ref('');
+const projectOpen = ref(false);
 const message = ref<string | null>(null);
+const selectedProjectName = computed(() =>
+  projectsStore.projects.find((project) => project.id === projectId.value)?.name
+    || t('collection.noProject'),
+);
+const projectButtons = computed(() => [
+  {
+    text: t('collection.noProject'),
+    handler: () => {
+      projectId.value = '';
+    },
+  },
+  ...projectsStore.projects.map((project) => ({
+    text: project.name,
+    handler: () => {
+      projectId.value = project.id;
+    },
+  })),
+  {
+    text: t('common.cancel'),
+    role: 'cancel' as const,
+  },
+]);
 
 const pageTitle = computed(() =>
   entry.value ? catalogDisplayName(entry.value, locale.value) : t('explore.title'),
@@ -108,9 +144,12 @@ onIonViewWillEnter(() => {
 });
 
 async function load(): Promise<void> {
-  loading.value = true;
-  message.value = null;
   const id = String(route.params.id ?? '');
+  if (entry.value?.id !== id) {
+    loading.value = true;
+    entry.value = null;
+  }
+  message.value = null;
   try {
     await Promise.all([collectionStore.refresh(), projectsStore.refresh()]);
     entry.value = await getCatalogMiniature(id);

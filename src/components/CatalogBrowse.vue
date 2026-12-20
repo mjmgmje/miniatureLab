@@ -27,28 +27,34 @@
       </button>
     </div>
 
-    <p v-if="collectionStore.catalogLoading || collectionStore.loading" class="ml-note">{{ t('common.loading') }}</p>
     <p v-if="collectionStore.catalogError" class="ml-note">{{ collectionStore.catalogError }}</p>
     <p v-else-if="collectionStore.errorMessage" class="ml-note">{{ collectionStore.errorMessage }}</p>
 
+    <LoadFade :pending="showSkeleton">
+      <template #pending>
+        <LoadingSkeleton variant="catalog" />
+      </template>
+
     <EmptyState
-      v-if="!collectionStore.catalogLoading && !collectionStore.loading && collectionStore.catalog.length === 0"
+      v-if="collectionStore.catalog.length === 0"
       :show-chip="false"
       :title="t('explore.emptyTitle')"
       :body="t('explore.emptyBody')"
     />
 
     <EmptyState
-      v-else-if="!collectionStore.catalogLoading && !collectionStore.loading && visibleCatalog.length === 0"
+      v-else-if="visibleCatalog.length === 0"
       :show-chip="false"
       :title="t('explore.emptyFilteredTitle')"
       :body="t('explore.emptyFilteredBody')"
     />
 
+    <div v-if="shownCatalog.length" class="ml-catalog-list">
     <article
       v-for="entry in shownCatalog"
       :key="entry.id"
       class="ml-surface ml-catalog-card"
+      :class="{ 'is-compact': mode === 'add' }"
     >
       <router-link class="ml-collection-card" :to="detailPath(entry.id)">
         <img
@@ -62,33 +68,40 @@
           <h2>{{ displayName(entry) }}</h2>
           <p class="ml-muted">{{ subtitleFor(entry) }}</p>
         </div>
-        <ion-icon class="ml-chevron" :icon="chevronForwardOutline" />
+        <ion-icon v-if="mode !== 'add'" class="ml-chevron" :icon="chevronForwardOutline" />
       </router-link>
-      <ion-button
+      <button
         v-if="mode === 'add'"
-        color="primary"
+        class="ml-catalog-add"
+        type="button"
         :disabled="busyId === entry.id"
+        :aria-label="t('catalogAdd.add')"
         @click="$emit('add', entry)"
       >
-        {{ t('catalogAdd.add') }}
-      </ion-button>
+        <ion-icon :icon="addOutline" aria-hidden="true" />
+      </button>
     </article>
+    </div>
 
-    <ion-button
+    <button
       v-if="shownCatalog.length < visibleCatalog.length"
-      fill="outline"
+      class="ml-load-more"
+      type="button"
       @click="shownCount += PAGE_SIZE"
     >
       {{ t('explore.loadMore') }}
-    </ion-button>
+    </button>
+    </LoadFade>
   </template>
 
   <ion-modal :is-open="filtersOpen" @did-dismiss="filtersOpen = false">
     <ion-header>
       <ion-toolbar>
         <ion-title>{{ t('collection.filters') }}</ion-title>
-        <ion-buttons slot="end">
-          <ion-button @click="filtersOpen = false">{{ t('common.close') }}</ion-button>
+          <ion-buttons slot="end">
+          <button class="ml-modal-close" type="button" @click="filtersOpen = false">
+            {{ t('common.close') }}
+          </button>
         </ion-buttons>
       </ion-toolbar>
     </ion-header>
@@ -122,9 +135,9 @@
             {{ locale === 'en' ? entry.nameEn : (entry.nameEs || entry.nameEn) }}
           </ion-select-option>
         </ion-select>
-        <ion-button fill="outline" @click="resetFilters">
+        <button class="ml-btn-secondary" type="button" @click="resetFilters">
           {{ t('collection.clearFilters') }}
-        </ion-button>
+        </button>
       </div>
     </ion-content>
   </ion-modal>
@@ -132,7 +145,6 @@
 
 <script setup lang="ts">
 import {
-  IonButton,
   IonButtons,
   IonContent,
   IonHeader,
@@ -143,11 +155,13 @@ import {
   IonTitle,
   IonToolbar,
 } from '@ionic/vue';
-import { chevronForwardOutline, funnelOutline, searchOutline } from 'ionicons/icons';
+import { addOutline, chevronForwardOutline, funnelOutline, searchOutline } from 'ionicons/icons';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import EmptyState from '@/components/EmptyState.vue';
+import LoadFade from '@/components/LoadFade.vue';
+import LoadingSkeleton from '@/components/LoadingSkeleton.vue';
 import {
   catalogDisplayName,
   catalogSubtitle,
@@ -199,6 +213,11 @@ const visibleCatalog = computed(() =>
   ),
 );
 const shownCatalog = computed(() => visibleCatalog.value.slice(0, shownCount.value));
+const showSkeleton = computed(
+  () =>
+    (collectionStore.catalogLoading || collectionStore.loading)
+    && collectionStore.catalog.length === 0,
+);
 
 watch([query, game, faction], () => {
   shownCount.value = PAGE_SIZE;

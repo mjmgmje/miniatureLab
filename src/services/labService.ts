@@ -505,6 +505,86 @@ export async function addStepPaint(
   }
 }
 
+export async function updateRecipeZone(id: string, name: string): Promise<void> {
+  const supabase = requireClient();
+  const { error } = await supabase
+    .from('recipe_zones')
+    .update({ name: name.trim() })
+    .eq('id', id);
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
+export async function deleteRecipeZone(id: string): Promise<void> {
+  const supabase = requireClient();
+  const { error } = await supabase.from('recipe_zones').delete().eq('id', id);
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
+export async function updateRecipeZoneOrder(id: string, sortOrder: number): Promise<void> {
+  const supabase = requireClient();
+  const { error } = await supabase
+    .from('recipe_zones')
+    .update({ sort_order: sortOrder })
+    .eq('id', id);
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
+export async function updateRecipeStep(id: string, name: string): Promise<void> {
+  const supabase = requireClient();
+  const { error } = await supabase
+    .from('recipe_steps')
+    .update({ name: name.trim() })
+    .eq('id', id);
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
+export async function deleteRecipeStep(id: string): Promise<void> {
+  const supabase = requireClient();
+  const { error } = await supabase.from('recipe_steps').delete().eq('id', id);
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
+export async function updateRecipeStepOrder(id: string, sortOrder: number): Promise<void> {
+  const supabase = requireClient();
+  const { error } = await supabase
+    .from('recipe_steps')
+    .update({ sort_order: sortOrder })
+    .eq('id', id);
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
+export async function updateStepPaintParts(id: string, parts: number | null): Promise<void> {
+  const supabase = requireClient();
+  const nextParts = parts != null && parts > 0 ? parts : null;
+  const { error } = await supabase
+    .from('recipe_step_paints')
+    .update({ parts: nextParts })
+    .eq('id', id);
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
+export async function deleteStepPaint(id: string): Promise<void> {
+  const supabase = requireClient();
+  const { error } = await supabase.from('recipe_step_paints').delete().eq('id', id);
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
 export async function setStepDone(
   versionId: string,
   stepId: string,

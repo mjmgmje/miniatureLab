@@ -35,68 +35,89 @@
         </button>
       </div>
 
-      <p v-if="paintsStore.loading" class="ml-note">{{ t('common.loading') }}</p>
       <p v-if="paintsStore.errorMessage" class="ml-note">{{ paintsStore.errorMessage }}</p>
 
+      <LoadFade :pending="showSkeleton">
+        <template #pending>
+          <LoadingSkeleton variant="paints" />
+        </template>
+
       <EmptyState
-        v-if="!paintsStore.loading && paintsStore.catalog.length === 0"
+        v-if="paintsStore.catalog.length === 0"
         :title="t('paints.emptyTitle')"
         :body="t('paints.emptyBody')"
       >
-        <ion-button color="primary" router-link="/tabs/paints/new">
+        <router-link class="ml-btn-primary" to="/tabs/paints/new">
           {{ t('paints.addManual') }}
-        </ion-button>
+        </router-link>
       </EmptyState>
 
       <EmptyState
-        v-else-if="!paintsStore.loading && needsCatalogFilter"
+        v-else-if="needsCatalogFilter"
         :show-chip="false"
         :title="t('paints.catalogBrowseTitle')"
         :body="t('paints.catalogBrowseBody')"
       />
 
       <EmptyState
-        v-else-if="!paintsStore.loading && visibleCatalog.length === 0"
+        v-else-if="visibleCatalog.length === 0"
         :show-chip="false"
         :title="t('paints.emptyFilteredTitle')"
         :body="t('paints.catalogEmptyFilteredBody')"
       />
 
-      <article
-        v-for="entry in shownCatalog"
-        :key="entry.id"
-        class="ml-surface ml-empty"
-      >
-        <div class="ml-paint-hero">
+      <template v-else-if="!needsCatalogFilter">
+        <article
+          v-for="entry in shownCatalog"
+          :key="entry.id"
+          class="ml-surface ml-catalog-paint"
+          :class="{ 'is-owned': ownedPaintIds.has(entry.id) }"
+        >
           <span
             class="ml-paint-swatch"
             :style="{ background: catalogHex(entry) || 'var(--ml-search)' }"
           />
-          <div>
+          <div class="ml-catalog-paint-copy">
             <h2>{{ entry.name }}</h2>
             <p class="ml-muted">
               {{ entry.brandName }}
               <span v-if="entry.rangeName"> · {{ entry.rangeName }}</span>
               <span v-if="entry.reference"> · {{ entry.reference }}</span>
             </p>
+            <span v-if="ownedPaintIds.has(entry.id)" class="ml-owned-chip">
+              <ion-icon :icon="checkmarkOutline" aria-hidden="true" />
+              {{ t('paints.inInventory') }}
+            </span>
           </div>
-        </div>
-        <ion-button
-          color="primary"
-          :disabled="busyId === entry.id || ownedPaintIds.has(entry.id)"
-          @click="onAdd(entry.id)"
-        >
-          {{ ownedPaintIds.has(entry.id) ? t('paints.alreadyInInventory') : t('paints.addFromCatalog') }}
-        </ion-button>
-      </article>
+          <span
+            v-if="ownedPaintIds.has(entry.id)"
+            class="ml-catalog-owned"
+            :aria-label="t('paints.inInventory')"
+          >
+            <ion-icon :icon="checkmarkOutline" aria-hidden="true" />
+          </span>
+          <button
+            v-else
+            class="ml-catalog-add"
+            type="button"
+            :disabled="busyId === entry.id"
+            :aria-label="t('paints.addFromCatalog')"
+            @click="onAdd(entry.id)"
+          >
+            <ion-icon :icon="addOutline" aria-hidden="true" />
+          </button>
+        </article>
 
-      <ion-button
-        v-if="shownCatalog.length < visibleCatalog.length"
-        fill="outline"
-        @click="shownCount += PAGE_SIZE"
-      >
-        {{ t('paints.showMore') }}
-      </ion-button>
+        <button
+          v-if="shownCatalog.length < visibleCatalog.length"
+          class="ml-load-more"
+          type="button"
+          @click="shownCount += PAGE_SIZE"
+        >
+          {{ t('paints.showMore') }}
+        </button>
+      </template>
+      </LoadFade>
       <p v-if="errorMessage" class="ml-note">{{ errorMessage }}</p>
     </template>
 
@@ -105,7 +126,9 @@
         <ion-toolbar>
           <ion-title>{{ t('paints.filters') }}</ion-title>
           <ion-buttons slot="end">
-            <ion-button @click="filtersOpen = false">{{ t('common.close') }}</ion-button>
+            <button class="ml-modal-close" type="button" @click="filtersOpen = false">
+              {{ t('common.close') }}
+            </button>
           </ion-buttons>
         </ion-toolbar>
       </ion-header>
@@ -135,9 +158,9 @@
               {{ range }}
             </ion-select-option>
           </ion-select>
-          <ion-button fill="outline" @click="resetCatalogFilters">
+          <button class="ml-btn-secondary" type="button" @click="resetCatalogFilters">
             {{ t('paints.clearFilters') }}
-          </ion-button>
+          </button>
         </div>
       </ion-content>
     </ion-modal>
@@ -146,7 +169,6 @@
 
 <script setup lang="ts">
 import {
-  IonButton,
   IonButtons,
   IonContent,
   IonHeader,
@@ -158,13 +180,14 @@ import {
   IonToolbar,
   onIonViewWillEnter,
 } from '@ionic/vue';
-import { funnelOutline, searchOutline } from 'ionicons/icons';
+import { addOutline, checkmarkOutline, funnelOutline, searchOutline } from 'ionicons/icons';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRouter } from 'vue-router';
 
 import AppPage from '@/components/AppPage.vue';
 import EmptyState from '@/components/EmptyState.vue';
+import LoadFade from '@/components/LoadFade.vue';
+import LoadingSkeleton from '@/components/LoadingSkeleton.vue';
 import {
   catalogBrandNames,
   catalogRangeNames,
@@ -177,7 +200,6 @@ import { usePaintsStore } from '@/stores/paints';
 const PAGE_SIZE = 40;
 
 const { t } = useI18n();
-const router = useRouter();
 const paintsStore = usePaintsStore();
 const busyId = ref<string | null>(null);
 const errorMessage = ref<string | null>(null);
@@ -205,7 +227,13 @@ const catalogFiltersActive = computed(
 const ownedPaintIds = computed(
   () => new Set(paintsStore.paints.map((paint) => paint.paintId).filter(Boolean)),
 );
+const showSkeleton = computed(
+  () => paintsStore.loading && paintsStore.catalog.length === 0,
+);
 const countLabel = computed(() => {
+  if (showSkeleton.value) {
+    return '';
+  }
   const count = paintsStore.catalog.length;
   return count === 1 ? t('paints.countOne') : t('paints.countMany', { count });
 });
@@ -253,8 +281,7 @@ async function onAdd(paintId: string): Promise<void> {
   busyId.value = paintId;
   errorMessage.value = null;
   try {
-    const created = await paintsStore.addFromCatalog(paintId);
-    await router.replace(`/tabs/paints/${created.id}`);
+    await paintsStore.addFromCatalog(paintId);
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : t('paints.loadError');
   } finally {

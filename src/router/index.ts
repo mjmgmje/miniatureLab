@@ -100,13 +100,11 @@ const routes: RouteRecordRaw[] = [
       },
       {
         path: 'lab/recipes/:id',
-        name: 'recipe-detail',
-        component: () => import('@/views/RecipeDetailPage.vue'),
+        redirect: '/tabs/collection',
       },
       {
         path: 'lab/:id',
-        name: 'scheme-detail',
-        component: () => import('@/views/SchemeDetailPage.vue'),
+        redirect: '/tabs/collection',
       },
       {
         path: 'paints',

@@ -95,7 +95,12 @@ export const usePaintsStore = defineStore('paints', () => {
 
   async function addFromCatalog(paintId: string): Promise<UserPaint> {
     const created = await addCatalogPaint(paintId);
-    await refresh();
+    const index = paints.value.findIndex((paint) => paint.id === created.id);
+    if (index >= 0) {
+      paints.value.splice(index, 1, created);
+    } else {
+      paints.value = [...paints.value, created];
+    }
     return created;
   }
 
