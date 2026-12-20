@@ -59,11 +59,17 @@ describe('migraciones de fase 2', () => {
   });
 
   it('siembra solo juegos del brief y el email autorizado', () => {
-    const withoutComments = sql.replace(/--.*$/gm, '');
-    expect(sql).toContain("'age-of-sigmar'");
-    expect(sql).toContain("'mbellidolama@gmail.com'");
+    const phase2 = [
+      '20261220170000_phase2_schema.sql',
+      '20261220170100_phase2_rls_auth_storage.sql',
+    ]
+      .map((file) => readFileSync(path.join(migrationsDir, file), 'utf8'))
+      .join('\n');
+    const withoutComments = phase2.replace(/--.*$/gm, '');
+    expect(phase2).toContain("'age-of-sigmar'");
+    expect(phase2).toContain("'mbellidolama@gmail.com'");
     expect(withoutComments).not.toMatch(/wahapedia|bsdata|citadel|mephiston/i);
-    expect(sql).not.toContain('service_role');
+    expect(phase2).not.toContain('service_role');
   });
 
   it('protege el alta, el perfil y el storage privado', () => {

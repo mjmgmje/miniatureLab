@@ -351,6 +351,28 @@ ion-item {
 .ml-status-dot[data-status='assembled'] { background: #8d6aa4; }
 .ml-status-dot[data-status='unassembled'] { background: #88b45b; }
 .ml-status-dot[data-status='finished'] { background: #c4a15a; }
+.ml-status-dot[data-status='available'] { background: #52c3b1; }
+.ml-status-dot[data-status='empty'] { background: #c4a15a; }
+.ml-status-dot[data-status='wishlist'] { background: #81a6c1; }
+
+.ml-paint-swatch {
+  width: 56px;
+  height: 56px;
+  border-radius: 12px;
+  border: 1px solid var(--ml-border);
+  display: block;
+}
+
+.ml-paint-swatch-lg {
+  width: 72px;
+  height: 72px;
+}
+
+.ml-paint-hero {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
 
 .ml-collection-card {
   display: grid;
