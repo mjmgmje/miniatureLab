@@ -1,6 +1,8 @@
 import type { CatalogFactionRef, CatalogGameRef } from '@/domain/collection';
 import { resolveCatalogImageUrl } from '@/services/collectionService';
 import { requireClient } from '@/services/requireClient';
+import { throwIfError } from '@/services/supabaseError';
+import { firstRelation } from '@/services/supabaseRelations';
 
 export interface CatalogMiniatureOption {
   id: string;
@@ -38,13 +40,6 @@ interface CatalogRow {
   factions: { name_es: string | null; name_en: string } | { name_es: string | null; name_en: string }[] | null;
 }
 
-function firstRelation<T>(value: T | T[] | null | undefined): T | null {
-  if (!value) {
-    return null;
-  }
-  return Array.isArray(value) ? (value[0] ?? null) : value;
-}
-
 export async function listGames(): Promise<CatalogGameRef[]> {
   const supabase = requireClient();
   const { data, error } = await supabase
@@ -52,9 +47,7 @@ export async function listGames(): Promise<CatalogGameRef[]> {
     .select('id, slug, name_es, name_en')
     .order('name_es');
 
-  if (error) {
-    throw new Error(error.message);
-  }
+  throwIfError(error);
 
   return ((data ?? []) as GameRow[]).map((row) => ({
     id: row.id,
@@ -71,9 +64,7 @@ export async function listFactions(): Promise<CatalogFactionRef[]> {
     .select('id, game_id, name_es, name_en')
     .order('name_en');
 
-  if (error) {
-    throw new Error(error.message);
-  }
+  throwIfError(error);
 
   return ((data ?? []) as FactionRow[]).map((row) => ({
     id: row.id,
@@ -91,9 +82,7 @@ export async function listCatalogImageUrls(): Promise<Record<string, string>> {
     .eq('kind', 'reference_image')
     .eq('is_available', true);
 
-  if (error) {
-    throw new Error(error.message);
-  }
+  throwIfError(error);
 
   const grouped = new Map<string, {
     id: string;
@@ -134,9 +123,35 @@ export async function listCatalogImageUrls(): Promise<Record<string, string>> {
   return urls;
 }
 
+const CATALOG_MINIATURE_SELECT =
+  'id, name_en, name_es, game_id, faction_id, games ( name_es, name_en ), factions ( name_es, name_en )';
+
+function mapCatalogRow(row: CatalogRow): CatalogMiniatureOption {
+  const game = firstRelation(row.games);
+  const faction = firstRelation(row.factions);
+  return {
+    id: row.id,
+    nameEn: row.name_en,
+    nameEs: row.name_es,
+    gameId: row.game_id,
+    factionId: row.faction_id,
+    gameNameEs: game?.name_es ?? null,
+    gameNameEn: game?.name_en ?? null,
+    factionNameEs: faction?.name_es ?? null,
+    factionNameEn: faction?.name_en ?? null,
+  };
+}
+
 export async function getCatalogMiniature(id: string): Promise<CatalogMiniatureOption | null> {
-  const entries = await listCatalogMiniatures();
-  return entries.find((entry) => entry.id === id) ?? null;
+  const supabase = requireClient();
+  const { data, error } = await supabase
+    .from('catalog_miniatures')
+    .select(CATALOG_MINIATURE_SELECT)
+    .eq('id', id)
+    .eq('status', 'active')
+    .maybeSingle();
+  throwIfError(error);
+  return data ? mapCatalogRow(data as CatalogRow) : null;
 }
 
 export async function listCatalogMiniatures(): Promise<CatalogMiniatureOption[]> {
@@ -146,34 +161,18 @@ export async function listCatalogMiniatures(): Promise<CatalogMiniatureOption[]>
   for (let offset = 0; ; offset += pageSize) {
     const { data, error } = await supabase
       .from('catalog_miniatures')
-      .select('id, name_en, name_es, game_id, faction_id, games ( name_es, name_en ), factions ( name_es, name_en )')
+      .select(CATALOG_MINIATURE_SELECT)
       .eq('status', 'active')
       .order('name_en')
       .order('id')
       .range(offset, offset + pageSize - 1);
 
-    if (error) {
-      throw new Error(error.message);
-    }
+    throwIfError(error);
     const page = (data ?? []) as CatalogRow[];
     rows.push(...page);
     if (page.length < pageSize) break;
   }
 
-  return rows.map((row) => {
-    const game = firstRelation(row.games);
-    const faction = firstRelation(row.factions);
-    return {
-      id: row.id,
-      nameEn: row.name_en,
-      nameEs: row.name_es,
-      gameId: row.game_id,
-      factionId: row.faction_id,
-      gameNameEs: game?.name_es ?? null,
-      gameNameEn: game?.name_en ?? null,
-      factionNameEs: faction?.name_es ?? null,
-      factionNameEn: faction?.name_en ?? null,
-    };
-  });
+  return rows.map(mapCatalogRow);
 }
 

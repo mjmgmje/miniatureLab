@@ -2,13 +2,15 @@ import {
   parseCatalogSheetMetadata,
   type CatalogSheet,
 } from '@/domain/catalogSheet';
-import { isImagePath, isPdfPath } from '@/domain/lab';
+import { isImagePath, isPdfPath } from '@/domain/mediaPaths';
 import {
   listCatalogAssets,
   type CatalogAsset,
 } from '@/services/collectionService';
 import { requireClient } from '@/services/requireClient';
 import { createCatalogSignedUrl, createPrivateSignedUrl } from '@/services/storageService';
+import { throwIfError } from '@/services/supabaseError';
+import { firstRelation } from '@/services/supabaseRelations';
 
 interface CatalogMiniatureSheetRow {
   id: string;
@@ -21,13 +23,6 @@ interface CatalogMiniatureSheetRow {
 interface CatalogExternalIdRow {
   source_metadata: unknown;
   catalog_sources: { slug: string; name: string } | { slug: string; name: string }[] | null;
-}
-
-function firstRelation<T>(value: T | T[] | null | undefined): T | null {
-  if (!value) {
-    return null;
-  }
-  return Array.isArray(value) ? (value[0] ?? null) : value;
 }
 
 async function resolveRulesheetAsset(asset: CatalogAsset): Promise<string | null> {
@@ -61,12 +56,8 @@ export async function getCatalogSheet(catalogMiniatureId: string): Promise<Catal
       listCatalogAssets(catalogMiniatureId),
     ]);
 
-  if (miniatureError) {
-    throw new Error(miniatureError.message);
-  }
-  if (externalError) {
-    throw new Error(externalError.message);
-  }
+  throwIfError(miniatureError);
+  throwIfError(externalError);
   if (!miniature) {
     return null;
   }
@@ -77,6 +68,7 @@ export async function getCatalogSheet(catalogMiniatureId: string): Promise<Catal
     source: firstRelation(entry.catalog_sources),
     parsed: parseCatalogSheetMetadata(entry.source_metadata),
   }));
+  // Prefer the source row that actually has a role or stats; otherwise keep the first metadata row.
   const preferred =
     parsedRows.find((entry) => entry.parsed.role || Object.values(entry.parsed.stats).some(Boolean))
     ?? parsedRows[0]

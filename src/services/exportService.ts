@@ -1,8 +1,8 @@
 import { loadOwnProfile } from '@/services/authService';
 import { listCollection } from '@/services/collectionService';
-import { getRecipe, listSchemes } from '@/services/labService';
 import { listUserPaints } from '@/services/paintService';
 import { listProjects } from '@/services/projectService';
+import { getRecipe, listSchemes } from '@/services/schemeService';
 
 export async function exportOwnData(): Promise<void> {
   const [profile, collection, projects, paints, schemes] = await Promise.all([

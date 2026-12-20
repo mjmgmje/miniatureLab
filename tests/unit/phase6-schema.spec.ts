@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 const root = path.resolve(import.meta.dirname, '../..');
 
-describe('laboratorio de fase 6', () => {
+describe('esquemas de pintura', () => {
   it('reutiliza las tablas de esquemas y recetas de la fase 2', () => {
     const schema = readFileSync(
       path.join(root, 'supabase/migrations/20261220170000_phase2_schema.sql'),
@@ -19,9 +19,10 @@ describe('laboratorio de fase 6', () => {
   });
 
   it('el cliente lee esquemas reales y llama a la IA solo en el servidor', () => {
-    const service = readFileSync(path.join(root, 'src/services/labService.ts'), 'utf8');
-    const store = readFileSync(path.join(root, 'src/stores/lab.ts'), 'utf8');
+    const service = readFileSync(path.join(root, 'src/services/schemeService.ts'), 'utf8');
+    const store = readFileSync(path.join(root, 'src/stores/scheme.ts'), 'utf8');
     const page = readFileSync(path.join(root, 'src/views/CollectionItemPage.vue'), 'utf8');
+    const schemes = readFileSync(path.join(root, 'src/composables/useMiniatureSchemes.ts'), 'utf8');
     const panel = readFileSync(path.join(root, 'src/components/MiniatureSchemePanel.vue'), 'utf8');
     const choice = readFileSync(path.join(root, 'src/components/SchemeChoiceModal.vue'), 'utf8');
     const editModal = readFileSync(path.join(root, 'src/components/SchemeEditModal.vue'), 'utf8');
@@ -62,12 +63,12 @@ describe('laboratorio de fase 6', () => {
     expect(panel).toContain('ml-paint-line');
     expect(panel).toContain("t('item.more')");
     expect(panel).not.toContain("t('item.edit')");
-    expect(page).toContain("t('item.edit')");
+    expect(schemes).toContain("t('item.edit')");
     expect(page).toContain('SchemeEditModal');
-    expect(editModal).toContain("t('lab.description')");
+    expect(editModal).toContain("t('scheme.description')");
     expect(editModal).toContain('schemeSummary');
     expect(editModal).not.toContain('editAi');
-    expect(page).toContain('onDeleteScheme');
+    expect(schemes).toContain('onDeleteScheme');
     expect(service).toContain('preview_path');
     expect(service).not.toMatch(/openai|generateScheme|fakeRecipe/i);
   });

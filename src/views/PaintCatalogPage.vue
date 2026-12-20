@@ -13,27 +13,14 @@
     />
     <template v-else>
       <p class="ml-note">{{ t('paints.catalogSource') }}</p>
-      <div class="ml-search-row">
-        <label class="ml-search">
-          <ion-icon :icon="searchOutline" aria-hidden="true" />
-          <input
-            :value="paintsStore.catalogFilters.query"
-            type="search"
-            :placeholder="t('paints.searchPlaceholder')"
-            :aria-label="t('paints.searchPlaceholder')"
-            @input="onSearch"
-          >
-        </label>
-        <button
-          class="ml-filter-button"
-          :class="{ 'is-active': catalogFiltersActive }"
-          type="button"
-          :aria-label="t('paints.filters')"
-          @click="filtersOpen = true"
-        >
-          <ion-icon :icon="funnelOutline" />
-        </button>
-      </div>
+      <SearchFilterBar
+        :model-value="paintsStore.catalogFilters.query"
+        :placeholder="t('paints.searchPlaceholder')"
+        :filter-label="t('paints.filters')"
+        :filters-active="catalogFiltersActive"
+        @update:model-value="onSearch"
+        @open-filters="filtersOpen = true"
+      />
 
       <p v-if="paintsStore.errorMessage" class="ml-note">{{ paintsStore.errorMessage }}</p>
 
@@ -109,10 +96,10 @@
         </article>
 
         <button
-          v-if="shownCatalog.length < visibleCatalog.length"
+          v-if="hasMore"
           class="ml-load-more"
           type="button"
-          @click="shownCount += PAGE_SIZE"
+          @click="showMore"
         >
           {{ t('paints.showMore') }}
         </button>
@@ -121,73 +108,60 @@
       <p v-if="errorMessage" class="ml-note">{{ errorMessage }}</p>
     </template>
 
-    <ion-modal :is-open="filtersOpen" @did-dismiss="filtersOpen = false">
-      <ion-header>
-        <ion-toolbar>
-          <ion-title>{{ t('paints.filters') }}</ion-title>
-          <ion-buttons slot="end">
-            <button class="ml-modal-close" type="button" @click="filtersOpen = false">
-              {{ t('common.close') }}
-            </button>
-          </ion-buttons>
-        </ion-toolbar>
-      </ion-header>
-      <ion-content>
-        <div class="ml-filter-sheet">
-          <ion-select
-            :label="t('paints.brand')"
-            label-placement="stacked"
-            :value="paintsStore.catalogFilters.brand"
-            interface="popover"
-            @ion-change="onBrand"
-          >
-            <ion-select-option value="all">{{ t('common.all') }}</ion-select-option>
-            <ion-select-option v-for="brand in brands" :key="brand" :value="brand">
-              {{ brand }}
-            </ion-select-option>
-          </ion-select>
-          <ion-select
-            :label="t('paints.range')"
-            label-placement="stacked"
-            :value="paintsStore.catalogFilters.range"
-            interface="popover"
-            @ion-change="onRange"
-          >
-            <ion-select-option value="all">{{ t('common.all') }}</ion-select-option>
-            <ion-select-option v-for="range in ranges" :key="range" :value="range">
-              {{ range }}
-            </ion-select-option>
-          </ion-select>
-          <button class="ml-btn-secondary" type="button" @click="resetCatalogFilters">
-            {{ t('paints.clearFilters') }}
-          </button>
-        </div>
-      </ion-content>
-    </ion-modal>
+    <FilterSheetModal
+      :open="filtersOpen"
+      :title="t('paints.filters')"
+      :close-label="t('common.close')"
+      :clear-label="t('paints.clearFilters')"
+      @close="filtersOpen = false"
+      @clear="resetCatalogFilters"
+    >
+      <ion-select
+        :label="t('paints.brand')"
+        label-placement="stacked"
+        :value="paintsStore.catalogFilters.brand"
+        interface="popover"
+        @ion-change="onBrand"
+      >
+        <ion-select-option value="all">{{ t('common.all') }}</ion-select-option>
+        <ion-select-option v-for="brand in brands" :key="brand" :value="brand">
+          {{ brand }}
+        </ion-select-option>
+      </ion-select>
+      <ion-select
+        :label="t('paints.range')"
+        label-placement="stacked"
+        :value="paintsStore.catalogFilters.range"
+        interface="popover"
+        @ion-change="onRange"
+      >
+        <ion-select-option value="all">{{ t('common.all') }}</ion-select-option>
+        <ion-select-option v-for="range in ranges" :key="range" :value="range">
+          {{ range }}
+        </ion-select-option>
+      </ion-select>
+    </FilterSheetModal>
   </AppPage>
 </template>
 
 <script setup lang="ts">
 import {
-  IonButtons,
-  IonContent,
-  IonHeader,
   IonIcon,
-  IonModal,
   IonSelect,
   IonSelectOption,
-  IonTitle,
-  IonToolbar,
   onIonViewWillEnter,
 } from '@ionic/vue';
-import { addOutline, checkmarkOutline, funnelOutline, searchOutline } from 'ionicons/icons';
-import { computed, ref, watch } from 'vue';
+import { addOutline, checkmarkOutline } from 'ionicons/icons';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import AppPage from '@/components/AppPage.vue';
 import EmptyState from '@/components/EmptyState.vue';
+import FilterSheetModal from '@/components/FilterSheetModal.vue';
 import LoadFade from '@/components/LoadFade.vue';
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue';
+import SearchFilterBar from '@/components/SearchFilterBar.vue';
+import { usePagedList } from '@/composables/usePagedList';
 import {
   catalogBrandNames,
   catalogRangeNames,
@@ -197,14 +171,11 @@ import {
 } from '@/domain/paint';
 import { usePaintsStore } from '@/stores/paints';
 
-const PAGE_SIZE = 40;
-
 const { t } = useI18n();
 const paintsStore = usePaintsStore();
 const busyId = ref<string | null>(null);
 const errorMessage = ref<string | null>(null);
 const filtersOpen = ref(false);
-const shownCount = ref(PAGE_SIZE);
 
 const brands = computed(() => catalogBrandNames(paintsStore.catalog));
 const ranges = computed(() =>
@@ -213,7 +184,12 @@ const ranges = computed(() =>
 const visibleCatalog = computed(() =>
   filterCatalogPaints(paintsStore.catalog, paintsStore.catalogFilters),
 );
-const shownCatalog = computed(() => visibleCatalog.value.slice(0, shownCount.value));
+const catalogFilterKey = computed(() => [
+  paintsStore.catalogFilters.query,
+  paintsStore.catalogFilters.brand,
+  paintsStore.catalogFilters.range,
+]);
+const { shown: shownCatalog, hasMore, showMore } = usePagedList(visibleCatalog, catalogFilterKey);
 const needsCatalogFilter = computed(
   () =>
     paintsStore.catalog.length > 0
@@ -238,17 +214,6 @@ const countLabel = computed(() => {
   return count === 1 ? t('paints.countOne') : t('paints.countMany', { count });
 });
 
-watch(
-  () => [
-    paintsStore.catalogFilters.query,
-    paintsStore.catalogFilters.brand,
-    paintsStore.catalogFilters.range,
-  ],
-  () => {
-    shownCount.value = PAGE_SIZE;
-  },
-);
-
 onIonViewWillEnter(() => {
   void paintsStore.refresh();
 });
@@ -258,8 +223,8 @@ function catalogHex(entry: CatalogPaint): string | null {
   return isPaintHex(hex) ? hex : null;
 }
 
-function onSearch(event: Event): void {
-  paintsStore.setCatalogFilters({ query: (event.target as HTMLInputElement).value });
+function onSearch(value: string): void {
+  paintsStore.setCatalogFilters({ query: value });
 }
 
 function onBrand(event: CustomEvent<{ value?: string }>): void {

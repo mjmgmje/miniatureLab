@@ -12,13 +12,13 @@
     </ion-header>
     <ion-content>
       <div class="ml-scheme-editor">
-        <label class="ml-scheme-editor-label">{{ t('lab.schemeName') }}</label>
+        <label class="ml-scheme-editor-label">{{ t('scheme.schemeName') }}</label>
         <ion-input
           class="ml-scheme-editor-input"
           :value="schemeName"
           @ion-input="$emit('update:schemeName', String($event.detail.value ?? ''))"
         />
-        <label class="ml-scheme-editor-label">{{ t('lab.description') }}</label>
+        <label class="ml-scheme-editor-label">{{ t('scheme.description') }}</label>
         <ion-textarea
           class="ml-scheme-editor-input"
           :auto-grow="true"
@@ -110,7 +110,7 @@
                 <div class="ml-edit-paint-copy">
                   <span class="ml-edit-paint-name">{{ paint.label }}</span>
                   <label v-if="layer.paints.length > 1" class="ml-parts-field">
-                    <span class="ml-muted">{{ t('lab.parts') }}</span>
+                    <span class="ml-muted">{{ t('scheme.parts') }}</span>
                     <input
                       class="ml-parts-input"
                       type="number"
@@ -132,40 +132,14 @@
                 </button>
               </div>
 
-              <div v-if="addingPaintLayerId === layer.id" class="ml-paint-picker">
-                <label class="ml-search">
-                  <ion-icon :icon="searchOutline" aria-hidden="true" />
-                  <input
-                    v-model="paintQuery"
-                    type="search"
-                    :placeholder="t('paints.searchPlaceholder')"
-                    :aria-label="t('paints.searchPlaceholder')"
-                  >
-                </label>
-                <p v-if="paintQuery.trim() && paintChoices.length === 0" class="ml-note">
-                  {{ t('lab.paintNoResults') }}
-                </p>
-                <div v-else-if="paintChoices.length" class="ml-paint-picker-list">
-                  <button
-                    v-for="choice in paintChoices"
-                    :key="choice.key"
-                    class="ml-paint-picker-option"
-                    type="button"
-                    :disabled="busy"
-                    @click="emitChosenPaint(layer, choice)"
-                  >
-                    <span
-                      class="ml-step-swatch"
-                      :class="{ 'is-unknown': !choice.hex }"
-                      :style="swatchStyle(choice.hex)"
-                    />
-                    <span class="ml-paint-picker-copy">
-                      <strong>{{ choice.label }}</strong>
-                      <span v-if="choice.detail">{{ choice.detail }}</span>
-                    </span>
-                  </button>
-                </div>
-              </div>
+              <SchemePaintPicker
+                v-if="addingPaintLayerId === layer.id"
+                :query="paintQuery"
+                :choices="paintChoices"
+                :busy="busy"
+                @update:query="paintQuery = $event"
+                @choose="emitChosenPaint(layer, $event)"
+              />
 
               <button
                 class="ml-inline-action"
@@ -173,19 +147,19 @@
                 :disabled="busy"
                 @click="toggleAddPaint(layer.id)"
               >
-                + {{ t('lab.addPaintShort') }}
+                + {{ t('scheme.addPaintShort') }}
               </button>
             </article>
 
             <div v-if="addingLayerZoneId === part.id" class="ml-inline-add">
               <ion-input
-                :label="t('lab.stepName')"
+                :label="t('scheme.stepName')"
                 label-placement="stacked"
                 :value="layerName"
                 @ion-input="layerName = String($event.detail.value ?? '')"
               />
               <button class="ml-btn-secondary" type="button" :disabled="busy" @click="emitAddLayer(part.id)">
-                {{ t('lab.addStep') }}
+                {{ t('scheme.addStep') }}
               </button>
             </div>
             <button
@@ -194,20 +168,20 @@
               :disabled="busy"
               @click="toggleAddLayer(part.id)"
             >
-              + {{ t('lab.addStep') }}
+              + {{ t('scheme.addStep') }}
             </button>
           </div>
         </section>
 
         <div v-if="addingZone" class="ml-inline-add">
           <ion-input
-            :label="t('lab.zoneName')"
+            :label="t('scheme.zoneName')"
             label-placement="stacked"
             :value="zoneName"
             @ion-input="$emit('update:zoneName', String($event.detail.value ?? ''))"
           />
           <button class="ml-btn-secondary" type="button" :disabled="busy" @click="emitAddZone">
-            {{ t('lab.addZoneShort') }}
+            {{ t('scheme.addZoneShort') }}
           </button>
         </div>
         <button
@@ -217,7 +191,7 @@
           :disabled="busy"
           @click="addingZone = true"
         >
-          + {{ t('lab.addZoneShort') }}
+          + {{ t('scheme.addZoneShort') }}
         </button>
 
         <p v-if="message" class="ml-note">{{ message }}</p>
@@ -229,7 +203,7 @@
           {{ t('common.cancel') }}
         </button>
         <button class="ml-btn-primary" type="button" :disabled="busy" @click="$emit('saveScheme')">
-          {{ t('lab.saveChanges') }}
+          {{ t('scheme.saveChanges') }}
         </button>
       </div>
     </ion-footer>
@@ -253,7 +227,7 @@
           @click="onMenuRename"
         >
           <ion-icon :icon="createOutline" />
-          <span>{{ t('lab.rename') }}</span>
+          <span>{{ t('scheme.rename') }}</span>
         </button>
         <button
           class="ml-scheme-menu-item"
@@ -263,7 +237,7 @@
           @click="onMenuMove(-1)"
         >
           <ion-icon :icon="arrowUpOutline" />
-          <span>{{ t('lab.moveUp') }}</span>
+          <span>{{ t('scheme.moveUp') }}</span>
         </button>
         <button
           class="ml-scheme-menu-item"
@@ -273,7 +247,7 @@
           @click="onMenuMove(1)"
         >
           <ion-icon :icon="arrowDownOutline" />
-          <span>{{ t('lab.moveDown') }}</span>
+          <span>{{ t('scheme.moveDown') }}</span>
         </button>
         <button
           class="ml-scheme-menu-item is-danger"
@@ -295,7 +269,7 @@
     </div>
     <ion-alert
       :is-open="renameOpen"
-      :header="t('lab.rename')"
+      :header="t('scheme.rename')"
       :inputs="renameInputs"
       :buttons="renameButtons"
       @did-dismiss="renameOpen = false"
@@ -333,31 +307,15 @@ import {
   createOutline,
   ellipsisVerticalOutline,
   reorderThreeOutline,
-  searchOutline,
   trashOutline,
 } from 'ionicons/icons';
 import { computed, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { zonePaletteHexes, type PaintingRecipe, type RecipeStep } from '@/domain/lab';
-import {
-  filterCatalogPaints,
-  isPaintHex,
-  paintBrandLabel,
-  paintDisplayName,
-  paintHex,
-  paintReferenceLabel,
-  type CatalogPaint,
-  type UserPaint,
-} from '@/domain/paint';
-
-interface PaintChoice {
-  key: string;
-  paintId: string | null;
-  label: string;
-  detail: string;
-  hex: string | null;
-}
+import SchemePaintPicker from '@/components/SchemePaintPicker.vue';
+import { buildPaintChoices, type PaintChoice } from '@/domain/paintChoices';
+import { zonePaletteHexes, type PaintingRecipe, type RecipeStep } from '@/domain/scheme';
+import type { CatalogPaint, UserPaint } from '@/domain/paint';
 
 const props = defineProps<{
   open: boolean;
@@ -440,7 +398,7 @@ const editorMenuTitle = computed(() => {
     return props.recipe?.zones.find((zone) => zone.id === activeZoneId.value)?.name ?? t('item.paintZones');
   }
   return props.recipe?.zones.flatMap((zone) => zone.steps).find((step) => step.id === activeLayerId.value)?.name
-    ?? t('lab.addStep');
+    ?? t('scheme.addStep');
 });
 
 const activeMenuIndex = computed(() => {
@@ -466,78 +424,14 @@ const addingPaintLayer = computed(() =>
   props.recipe?.zones.flatMap((zone) => zone.steps).find((step) => step.id === addingPaintLayerId.value) ?? null,
 );
 
-const paintChoices = computed(() => {
-  const layer = addingPaintLayer.value;
-  if (!layer) {
-    return [];
-  }
-  const usedIds = new Set(layer.paints.map((paint) => paint.paintId).filter((id): id is string => Boolean(id)));
-  const usedLabels = new Set(layer.paints.map((paint) => paint.label.trim().toLocaleLowerCase('es')));
-  const query = paintQuery.value.trim();
-  const choices: PaintChoice[] = [];
-  const seen = new Set<string>();
-
-  function pushChoice(choice: PaintChoice): void {
-    const labelKey = choice.label.trim().toLocaleLowerCase('es');
-    if (!choice.label.trim() || usedLabels.has(labelKey)) {
-      return;
-    }
-    if (choice.paintId && usedIds.has(choice.paintId)) {
-      return;
-    }
-    const seenKey = choice.paintId ?? `label:${labelKey}`;
-    if (seen.has(seenKey)) {
-      return;
-    }
-    seen.add(seenKey);
-    choices.push(choice);
-  }
-
-  if (!query) {
-    for (const paint of props.paints) {
-      pushChoice({
-        key: `inventory-${paint.id}`,
-        paintId: paint.paintId,
-        label: paintDisplayName(paint),
-        detail: paintChoiceDetail(paintBrandLabel(paint), paint.catalogRange, paintReferenceLabel(paint)),
-        hex: paintHex(paint),
-      });
-    }
-    return choices;
-  }
-
-  for (const paint of filterCatalogPaints(props.catalog, { query, brand: 'all', range: 'all' })) {
-      pushChoice({
-        key: `catalog-${paint.id}`,
-        paintId: paint.id,
-        label: paint.name,
-        detail: paintChoiceDetail(paint.brandName, paint.rangeName, paint.reference),
-        hex: catalogHex(paint),
-      });
-    if (choices.length >= 30) {
-      return choices;
-    }
-  }
-
-  for (const paint of props.paints) {
-    if (paint.paintId) {
-      continue;
-    }
-    const haystack = [paintDisplayName(paint), paintBrandLabel(paint)].join(' ').toLocaleLowerCase('es');
-    if (!haystack.includes(query.toLocaleLowerCase('es'))) {
-      continue;
-    }
-    pushChoice({
-      key: `inventory-${paint.id}`,
-      paintId: null,
-      label: paintDisplayName(paint),
-      detail: paintChoiceDetail(paintBrandLabel(paint), paint.catalogRange, paintReferenceLabel(paint)),
-      hex: paintHex(paint),
-    });
-  }
-
-  return choices;
-});
+const paintChoices = computed(() =>
+  buildPaintChoices({
+    layer: addingPaintLayer.value,
+    paints: props.paints,
+    catalog: props.catalog,
+    query: paintQuery.value,
+  }),
+);
 
 const renameInputs = computed(() => [
   {
@@ -567,7 +461,7 @@ const renameButtons = computed(() => [
 ]);
 
 const confirmDeleteMessage = computed(() =>
-  deleteKind.value === 'zone' ? t('lab.deleteZoneConfirm') : t('lab.deleteStepConfirm'),
+  deleteKind.value === 'zone' ? t('scheme.deleteZoneConfirm') : t('scheme.deleteStepConfirm'),
 );
 
 const confirmDeleteButtons = computed(() => [
@@ -591,15 +485,6 @@ function togglePart(partId: string): void {
 
 function swatchStyle(hex: string | null): Record<string, string> {
   return hex ? { background: hex } : {};
-}
-
-function catalogHex(paint: CatalogPaint): string | null {
-  const hex = paint.hexApprox?.trim() ?? '';
-  return isPaintHex(hex) ? hex : null;
-}
-
-function paintChoiceDetail(brand: string, range: string | null, reference: string | null): string {
-  return [brand, range, reference].map((part) => part?.trim() ?? '').filter(Boolean).join(' · ');
 }
 
 function parseParts(raw: string): number | null {

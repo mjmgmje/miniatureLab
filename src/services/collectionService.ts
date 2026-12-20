@@ -6,6 +6,8 @@ import {
 import { optionalText } from '@/domain/customMiniature';
 import { requireClient, requireUserId } from '@/services/requireClient';
 import { createCatalogSignedUrl, createPrivateSignedUrl, uploadPrivateFile } from '@/services/storageService';
+import { throwIfError } from '@/services/supabaseError';
+import { firstRelation } from '@/services/supabaseRelations';
 
 interface NestedGame {
   name_es: string;
@@ -56,13 +58,6 @@ interface UserMiniatureRow {
   projects: NestedProject | NestedProject[] | null;
 }
 
-export interface CollectionPhoto {
-  id: string;
-  storagePath: string;
-  signedUrl: string | null;
-  takenAt: string | null;
-}
-
 const COLLECTION_SELECT = `
   id, user_id, catalog_miniature_id, variant_id, custom_name, custom_game_label,
   custom_description, custom_image_path, custom_rulesheet_path, custom_scheme,
@@ -75,13 +70,6 @@ const COLLECTION_SELECT = `
   ),
   projects ( id, name )
 `;
-
-function firstRelation<T>(value: T | T[] | null | undefined): T | null {
-  if (!value) {
-    return null;
-  }
-  return Array.isArray(value) ? (value[0] ?? null) : value;
-}
 
 function mapRow(row: UserMiniatureRow): CollectionItem {
   const catalog = firstRelation(row.catalog_miniatures);
@@ -129,9 +117,7 @@ export async function listCollection(): Promise<CollectionItem[]> {
     .select(COLLECTION_SELECT)
     .order('updated_at', { ascending: false });
 
-  if (error) {
-    throw new Error(error.message);
-  }
+  throwIfError(error);
 
   return ((data ?? []) as UserMiniatureRow[]).map(mapRow);
 }
@@ -144,9 +130,7 @@ export async function getCollectionItem(id: string): Promise<CollectionItem | nu
     .eq('id', id)
     .maybeSingle();
 
-  if (error) {
-    throw new Error(error.message);
-  }
+  throwIfError(error);
 
   return data ? mapRow(data as UserMiniatureRow) : null;
 }
@@ -304,66 +288,7 @@ export async function updateCollectionItem(
 export async function deleteCollectionItem(id: string): Promise<void> {
   const supabase = requireClient();
   const { error } = await supabase.from('user_miniatures').delete().eq('id', id);
-  if (error) {
-    throw new Error(error.message);
-  }
-}
-
-export async function listMiniaturePhotos(miniatureId: string): Promise<CollectionPhoto[]> {
-  const supabase = requireClient();
-  const { data, error } = await supabase
-    .from('miniature_photos')
-    .select('id, storage_path, taken_at')
-    .eq('user_miniature_id', miniatureId)
-    .order('created_at', { ascending: false });
-
-  if (error) {
-    throw new Error(error.message);
-  }
-
-  const rows = (data ?? []) as { id: string; storage_path: string; taken_at: string | null }[];
-  return Promise.all(
-    rows.map(async (row) => ({
-      id: row.id,
-      storagePath: row.storage_path,
-      signedUrl: await createPrivateSignedUrl(row.storage_path),
-      takenAt: row.taken_at,
-    })),
-  );
-}
-
-export async function addMiniaturePhoto(miniatureId: string, file: File): Promise<CollectionPhoto> {
-  const supabase = requireClient();
-  const userId = await requireUserId();
-  const photoId = crypto.randomUUID();
-  const storagePath = await uploadPrivateFile(
-    `miniatures/${miniatureId}/${photoId}.jpg`,
-    file,
-  );
-
-  const { data, error } = await supabase
-    .from('miniature_photos')
-    .insert({
-      id: photoId,
-      user_id: userId,
-      user_miniature_id: miniatureId,
-      storage_path: storagePath,
-      taken_at: new Date().toISOString(),
-    })
-    .select('id, storage_path, taken_at')
-    .single();
-
-  if (error || !data) {
-    throw new Error(error?.message ?? 'No se pudo guardar la foto.');
-  }
-
-  const row = data as { id: string; storage_path: string; taken_at: string | null };
-  return {
-    id: row.id,
-    storagePath: row.storage_path,
-    signedUrl: await createPrivateSignedUrl(row.storage_path),
-    takenAt: row.taken_at,
-  };
+  throwIfError(error);
 }
 
 export async function resolveItemImageUrl(item: CollectionItem): Promise<string | null> {
@@ -393,9 +318,7 @@ export async function listCatalogAssets(catalogMiniatureId: string): Promise<Cat
     .select('id, kind, storage_path, external_url')
     .eq('catalog_miniature_id', catalogMiniatureId)
     .eq('is_available', true);
-  if (error) {
-    throw new Error(error.message);
-  }
+  throwIfError(error);
   return ((data ?? []) as {
     id: string;
     kind: string;
@@ -418,6 +341,10 @@ export async function listCatalogAssets(catalogMiniatureId: string): Promise<Cat
     }));
 }
 
+/**
+ * Picks the first usable catalog reference image.
+ * Order: signed miniset storage, signed private storage, then the stored external URL.
+ */
 export async function resolveCatalogImageUrl(assets: CatalogAsset[]): Promise<string | null> {
   const references = assets.filter((asset) => asset.kind === 'reference_image');
   for (const asset of references) {

@@ -19,16 +19,16 @@ Si aún no aplicaste la fase 2, ejecuta primero, en este orden:
 
 ## 2. Qué hace la colección
 
-- Instancias con nombre, estado, notas, fechas y proyecto.
+- Instancias con nombre, estado, notas y proyecto.
 - Estados: pendiente de montar, montada, imprimada, en proceso de pintura, terminada.
 - Filtros por estado, juego, facción y proyecto. Orden por nombre, alta y última modificación.
-- Miniatura personalizada: nombre, imagen propia, juego o categoría, descripción opcional, esquema manual y ficha opcional. Es privada y no usa IA.
+- Miniatura personalizada: nombre, imagen propia, juego o categoría, descripción opcional y ficha opcional. Es privada. El esquema se crea después, a mano o con IA.
 - Proyectos con nombre, descripción, portada, juego, facción, miniaturas y progreso calculado. Se abren desde Colección.
 - Las fotos se comprimen en el cliente y se suben al bucket privado `user-private` si existe.
 
-## 3. Catálogo vacío
+## 3. Catálogo
 
-El catálogo sincronizado sigue bloqueado. Explorar no muestra miniaturas inventadas. En Colección puedes añadir miniaturas personalizadas. «Añadir desde el catálogo» muestra un estado vacío honesto mientras `catalog_miniatures` no tenga filas reales.
+Explorar y Añadir desde el catálogo muestran las filas reales de `catalog_miniatures`. La app no inventa nombres ni imágenes. Si el catálogo está vacío, esas pantallas muestran un estado vacío honesto.
 
 ## 4. Qué no configurar ahora
 

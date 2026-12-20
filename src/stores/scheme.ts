@@ -1,8 +1,8 @@
 import { defineStore } from 'pinia';
-import { computed, ref } from 'vue';
+import { computed } from 'vue';
 
 import { isSupabaseConfigured } from '@/config/publicEnv';
-import { filterSchemes, type PaintingRecipe, type PaintingScheme, type SchemeKind } from '@/domain/lab';
+import type { PaintingRecipe, PaintingScheme, SchemeKind } from '@/domain/scheme';
 import {
   addRecipeStep,
   addRecipeZone,
@@ -14,50 +14,17 @@ import {
   deleteScheme,
   deleteStepPaint,
   getRecipe,
-  getScheme,
-  listSchemes,
   listSchemesForMiniature,
-  setStepDone,
   updateRecipeStep,
   updateRecipeStepOrder,
   updateRecipeZone,
   updateRecipeZoneOrder,
   updateScheme,
   updateStepPaintParts,
-} from '@/services/labService';
+} from '@/services/schemeService';
 
-export const useLabStore = defineStore('lab', () => {
+export const useSchemeStore = defineStore('scheme', () => {
   const configured = computed(() => isSupabaseConfigured());
-  const loading = ref(false);
-  const errorMessage = ref<string | null>(null);
-  const schemes = ref<PaintingScheme[]>([]);
-  const query = ref('');
-
-  const visibleSchemes = computed(() => filterSchemes(schemes.value, query.value));
-
-  function setError(error: unknown): void {
-    errorMessage.value = error instanceof Error ? error.message : 'No se pudo cargar el laboratorio.';
-  }
-
-  async function refresh(): Promise<void> {
-    errorMessage.value = null;
-    if (!configured.value) {
-      schemes.value = [];
-      return;
-    }
-    loading.value = true;
-    try {
-      schemes.value = await listSchemes();
-    } catch (error) {
-      setError(error);
-    } finally {
-      loading.value = false;
-    }
-  }
-
-  async function loadScheme(id: string): Promise<PaintingScheme | null> {
-    return getScheme(id);
-  }
 
   async function schemesFor(userMiniatureId: string): Promise<PaintingScheme[]> {
     return listSchemesForMiniature(userMiniatureId);
@@ -75,9 +42,7 @@ export const useLabStore = defineStore('lab', () => {
     style: string;
     difficulty: string;
   }): Promise<PaintingScheme> {
-    const created = await createScheme(input);
-    await refresh();
-    return created;
+    return createScheme(input);
   }
 
   async function saveScheme(
@@ -91,20 +56,15 @@ export const useLabStore = defineStore('lab', () => {
       kind?: SchemeKind;
     },
   ): Promise<PaintingScheme> {
-    const updated = await updateScheme(id, patch);
-    await refresh();
-    return updated;
+    return updateScheme(id, patch);
   }
 
   async function removeScheme(id: string): Promise<void> {
     await deleteScheme(id);
-    await refresh();
   }
 
   async function ensureRecipe(scheme: PaintingScheme): Promise<string> {
-    const recipeId = await createRecipeForScheme(scheme);
-    await refresh();
-    return recipeId;
+    return createRecipeForScheme(scheme);
   }
 
   async function addZone(versionId: string, name: string, sortOrder: number): Promise<void> {
@@ -123,10 +83,6 @@ export const useLabStore = defineStore('lab', () => {
     input: { paintId: string | null; label: string; parts?: number | null },
   ): Promise<void> {
     await addStepPaint(stepId, input);
-  }
-
-  async function toggleStep(versionId: string, stepId: string, done: boolean): Promise<void> {
-    await setStepDone(versionId, stepId, done);
   }
 
   async function renameZone(id: string, name: string): Promise<void> {
@@ -163,13 +119,6 @@ export const useLabStore = defineStore('lab', () => {
 
   return {
     configured,
-    loading,
-    errorMessage,
-    schemes,
-    query,
-    visibleSchemes,
-    refresh,
-    loadScheme,
     schemesFor,
     loadRecipe,
     addScheme,
@@ -179,7 +128,6 @@ export const useLabStore = defineStore('lab', () => {
     addZone,
     addStep,
     addPaint,
-    toggleStep,
     renameZone,
     removeZone,
     reorderZones,

@@ -14,27 +14,14 @@
       </button>
     </template>
 
-    <div class="ml-search-row">
-      <label class="ml-search">
-        <ion-icon :icon="searchOutline" aria-hidden="true" />
-        <input
-          :value="paintsStore.filters.query"
-          type="search"
-          :placeholder="t('paints.searchPlaceholder')"
-          :aria-label="t('paints.searchPlaceholder')"
-          @input="onSearch"
-        >
-      </label>
-      <button
-        class="ml-filter-button"
-        :class="{ 'is-active': filtersActive }"
-        type="button"
-        :aria-label="t('paints.filters')"
-        @click="filtersOpen = true"
-      >
-        <ion-icon :icon="funnelOutline" />
-      </button>
-    </div>
+    <SearchFilterBar
+      :model-value="paintsStore.filters.query"
+      :placeholder="t('paints.searchPlaceholder')"
+      :filter-label="t('paints.filters')"
+      :filters-active="filtersActive"
+      @update:model-value="onSearch"
+      @open-filters="filtersOpen = true"
+    />
 
     <EmptyState
       v-if="!paintsStore.configured"
@@ -116,37 +103,27 @@
       </LoadFade>
     </template>
 
-    <ion-modal :is-open="filtersOpen" @did-dismiss="filtersOpen = false">
-      <ion-header>
-        <ion-toolbar>
-          <ion-title>{{ t('paints.filters') }}</ion-title>
-          <ion-buttons slot="end">
-            <button class="ml-modal-close" type="button" @click="filtersOpen = false">
-              {{ t('common.close') }}
-            </button>
-          </ion-buttons>
-        </ion-toolbar>
-      </ion-header>
-      <ion-content>
-        <div class="ml-filter-sheet">
-          <ion-select
-            :label="t('paints.status')"
-            label-placement="stacked"
-            :value="paintsStore.filters.status"
-            interface="popover"
-            @ion-change="onStatus"
-          >
-            <ion-select-option value="all">{{ t('common.all') }}</ion-select-option>
-            <ion-select-option v-for="status in statuses" :key="status" :value="status">
-              {{ t(`paintStatus.${status}`) }}
-            </ion-select-option>
-          </ion-select>
-          <button class="ml-btn-secondary" type="button" @click="resetFilters">
-            {{ t('paints.clearFilters') }}
-          </button>
-        </div>
-      </ion-content>
-    </ion-modal>
+    <FilterSheetModal
+      :open="filtersOpen"
+      :title="t('paints.filters')"
+      :close-label="t('common.close')"
+      :clear-label="t('paints.clearFilters')"
+      @close="filtersOpen = false"
+      @clear="resetFilters"
+    >
+      <ion-select
+        :label="t('paints.status')"
+        label-placement="stacked"
+        :value="paintsStore.filters.status"
+        interface="popover"
+        @ion-change="onStatus"
+      >
+        <ion-select-option value="all">{{ t('common.all') }}</ion-select-option>
+        <ion-select-option v-for="status in statuses" :key="status" :value="status">
+          {{ t(`paintStatus.${status}`) }}
+        </ion-select-option>
+      </ion-select>
+    </FilterSheetModal>
 
     <ion-action-sheet
       :is-open="addOpen"
@@ -160,15 +137,9 @@
 <script setup lang="ts">
 import {
   IonActionSheet,
-  IonButtons,
-  IonContent,
-  IonHeader,
   IonIcon,
-  IonModal,
   IonSelect,
   IonSelectOption,
-  IonTitle,
-  IonToolbar,
   onIonViewWillEnter,
 } from '@ionic/vue';
 import {
@@ -176,9 +147,7 @@ import {
   chevronDownOutline,
   chevronForwardOutline,
   chevronUpOutline,
-  funnelOutline,
   layersOutline,
-  searchOutline,
 } from 'ionicons/icons';
 import { computed, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -186,8 +155,10 @@ import { useRouter } from 'vue-router';
 
 import AppPage from '@/components/AppPage.vue';
 import EmptyState from '@/components/EmptyState.vue';
+import FilterSheetModal from '@/components/FilterSheetModal.vue';
 import LoadFade from '@/components/LoadFade.vue';
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue';
+import SearchFilterBar from '@/components/SearchFilterBar.vue';
 import {
   PAINT_STATUSES,
   groupUserPaintsByStatus,
@@ -255,8 +226,8 @@ function toggleGroup(status: PaintStatus): void {
   collapsed[status] = !collapsed[status];
 }
 
-function onSearch(event: Event): void {
-  paintsStore.setFilters({ query: (event.target as HTMLInputElement).value });
+function onSearch(value: string): void {
+  paintsStore.setFilters({ query: value });
 }
 
 function onStatus(event: CustomEvent<{ value?: string }>): void {

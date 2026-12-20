@@ -23,7 +23,7 @@
           @click="$emit('create')"
         >
           <ion-icon :icon="addOutline" />
-          {{ t('lab.create') }}
+          {{ t('scheme.create') }}
         </button>
       </div>
     </EmptyState>
@@ -145,12 +145,12 @@
           <ion-icon :icon="openParts[part.id] === true ? chevronUpOutline : chevronForwardOutline" />
         </button>
         <div v-if="openParts[part.id] === true" class="ml-zone-body">
-          <p v-if="part.steps.length === 0" class="ml-note">{{ t('lab.emptySteps') }}</p>
+          <p v-if="part.steps.length === 0" class="ml-note">{{ t('scheme.emptySteps') }}</p>
           <article v-for="(layer, index) in part.steps" :key="layer.id" class="ml-step-card">
             <span class="ml-step-index">{{ index + 1 }}</span>
             <div>
               <strong>{{ layer.name }}</strong>
-              <p v-if="layer.paints.length === 0" class="ml-muted">{{ t('lab.noPaint') }}</p>
+              <p v-if="layer.paints.length === 0" class="ml-muted">{{ t('scheme.noPaint') }}</p>
               <div
                 v-for="paint in layer.paints"
                 :key="paint.id"
@@ -169,7 +169,7 @@
         </div>
       </section>
 
-      <p v-if="recipe && recipe.zones.length === 0" class="ml-note">{{ t('lab.emptyZones') }}</p>
+      <p v-if="recipe && recipe.zones.length === 0" class="ml-note">{{ t('scheme.emptyZones') }}</p>
 
       <div class="ml-scheme-cta">
         <button class="ml-scheme-cta-primary" type="button" @click="$emit('consult')">
@@ -213,7 +213,7 @@ import {
   type PaintingRecipe,
   type PaintingScheme,
   type RecipeStepPaint,
-} from '@/domain/lab';
+} from '@/domain/scheme';
 
 const props = defineProps<{
   schemes: PaintingScheme[];

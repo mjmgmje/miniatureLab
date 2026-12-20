@@ -6,6 +6,8 @@ import {
   type UserPaint,
 } from '@/domain/paint';
 import { requireClient, requireUserId } from '@/services/requireClient';
+import { throwIfError } from '@/services/supabaseError';
+import { firstRelation } from '@/services/supabaseRelations';
 
 interface NestedBrand {
   name: string;
@@ -60,13 +62,6 @@ const USER_PAINT_SELECT = `
   )
 `;
 
-function firstRelation<T>(value: T | T[] | null | undefined): T | null {
-  if (!value) {
-    return null;
-  }
-  return Array.isArray(value) ? (value[0] ?? null) : value;
-}
-
 function mapUserPaint(row: UserPaintRow): UserPaint {
   const catalog = firstRelation(row.paints);
   const brand = firstRelation(catalog?.paint_brands);
@@ -113,9 +108,7 @@ export async function listUserPaints(): Promise<UserPaint[]> {
     .select(USER_PAINT_SELECT)
     .order('updated_at', { ascending: false });
 
-  if (error) {
-    throw new Error(error.message);
-  }
+  throwIfError(error);
 
   return ((data ?? []) as UserPaintRow[]).map(mapUserPaint);
 }
@@ -128,9 +121,7 @@ export async function getUserPaint(id: string): Promise<UserPaint | null> {
     .eq('id', id)
     .maybeSingle();
 
-  if (error) {
-    throw new Error(error.message);
-  }
+  throwIfError(error);
 
   return data ? mapUserPaint(data as UserPaintRow) : null;
 }
@@ -151,9 +142,7 @@ export async function listCatalogPaints(): Promise<CatalogPaint[]> {
       .order('name', { ascending: true })
       .range(from, from + pageSize - 1);
 
-    if (error) {
-      throw new Error(error.message);
-    }
+    throwIfError(error);
 
     const page = (data ?? []) as CatalogPaintRow[];
     rows.push(...page);
@@ -206,9 +195,7 @@ export async function addCatalogPaint(paintId: string): Promise<UserPaint> {
     .eq('paint_id', paintId)
     .maybeSingle();
 
-  if (existing.error) {
-    throw new Error(existing.error.message);
-  }
+  throwIfError(existing.error);
   if (existing.data) {
     return mapUserPaint(existing.data as UserPaintRow);
   }
@@ -280,7 +267,5 @@ export async function updateUserPaint(
 export async function deleteUserPaint(id: string): Promise<void> {
   const supabase = requireClient();
   const { error } = await supabase.from('user_paints').delete().eq('id', id);
-  if (error) {
-    throw new Error(error.message);
-  }
+  throwIfError(error);
 }

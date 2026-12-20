@@ -1,3 +1,5 @@
+import { isPaintHex } from '@/domain/paint';
+
 export const SCHEME_KINDS = ['classic', 'alt1', 'alt2', 'creative'] as const;
 export type SchemeKind = (typeof SCHEME_KINDS)[number];
 
@@ -48,9 +50,6 @@ export interface RecipeZone {
   sortOrder: number;
   steps: RecipeStep[];
 }
-
-export type MiniPart = RecipeZone;
-export type MiniPartLayer = RecipeStep;
 
 export interface PaintingRecipe {
   id: string;
@@ -136,10 +135,6 @@ export function zonePaletteHexes(zone: RecipeZone, limit = 3): string[] {
   return hexes.slice(0, limit);
 }
 
-export function isPaintHex(value: string): boolean {
-  return /^#[0-9A-Fa-f]{6}$/.test(value.trim());
-}
-
 export function normalizePaintHex(value: string | null | undefined): string | null {
   const raw = value?.trim() ?? '';
   if (!raw) {
@@ -149,6 +144,7 @@ export function normalizePaintHex(value: string | null | undefined): string | nu
   return isPaintHex(hex) ? hex : null;
 }
 
+/** Matches "Brand · Name" labels and the bare paint name after the separator. */
 function paintLabelKeys(label: string): string[] {
   const normalized = label.trim().toLocaleLowerCase('es');
   if (!normalized) {
@@ -196,6 +192,11 @@ function sourceName(source: PaintColorSource): string {
   return source.label?.trim() || source.name?.trim() || '';
 }
 
+/**
+ * Resolves a real hex for a recipe paint.
+ * Order: stored hex, catalog/inventory id, then label match.
+ * Inventory sources win over catalog-only matches. If nothing matches, returns null.
+ */
 export function resolvePaintHex(
   paint: { paintId: string | null; label: string; hex: string | null },
   sources: PaintColorSource[],
@@ -295,14 +296,6 @@ export function formatPaintMix(paints: RecipeStepPaint[]): string {
       return paint.parts != null ? `${paint.parts} ${label}` : label;
     })
     .join(' · ');
-}
-
-export function isPdfPath(path: string): boolean {
-  return path.trim().toLocaleLowerCase('es').endsWith('.pdf');
-}
-
-export function isImagePath(path: string): boolean {
-  return /\.(jpe?g|png|webp|gif)$/i.test(path.trim());
 }
 
 export function filterSchemes(schemes: PaintingScheme[], query: string): PaintingScheme[] {

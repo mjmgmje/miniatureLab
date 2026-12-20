@@ -60,7 +60,7 @@ $job$);
 
 ## Integración Ionic
 
-La pantalla Explorar y Añadir desde catálogo reutilizan CatalogBrowser.vue con búsqueda, filtros por facción y carga visual progresiva. El servicio obtiene el catálogo activo en páginas de 500, evitando el límite predeterminado de PostgREST. El enlace original se almacena en catalog_assets como external_link y se muestra en la pestaña Ficha de CollectionItemPage.vue ya existente. Las imágenes propias y esquemas privados no se modifican. Los títulos EN no se presentan como traducciones oficiales.
+La pantalla Explorar y Añadir desde catálogo reutilizan CatalogBrowse.vue con búsqueda, filtros por facción y carga visual progresiva. El servicio obtiene el catálogo activo en páginas de 500, evitando el límite predeterminado de PostgREST. El enlace original se almacena en catalog_assets como external_link y se muestra en la pestaña Ficha de CollectionItemPage.vue ya existente. Las imágenes propias y esquemas privados no se modifican. Los títulos EN no se presentan como traducciones oficiales.
 
 ## Tests
 

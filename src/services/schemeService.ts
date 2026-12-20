@@ -7,8 +7,10 @@ import {
   type RecipeStepPaint,
   type RecipeZone,
   type SchemeKind,
-} from '@/domain/lab';
+} from '@/domain/scheme';
 import { requireClient, requireUserId } from '@/services/requireClient';
+import { throwIfError } from '@/services/supabaseError';
+import { firstRelation } from '@/services/supabaseRelations';
 
 interface NestedMiniature {
   custom_name: string | null;
@@ -78,13 +80,6 @@ interface ProgressRow {
   is_done: boolean;
 }
 
-function firstRelation<T>(value: T | T[] | null | undefined): T | null {
-  if (!value) {
-    return null;
-  }
-  return Array.isArray(value) ? (value[0] ?? null) : value;
-}
-
 function miniatureName(row: SchemeRow): string {
   const miniature = firstRelation(row.user_miniatures);
   return miniature?.custom_name?.trim() || miniature?.snapshot_name?.trim() || '';
@@ -115,15 +110,18 @@ const SCHEME_SELECT = `
   user_miniatures ( custom_name, snapshot_name )
 `;
 
-async function recipeIdsByScheme(): Promise<Map<string, string>> {
+/** Maps scheme ids to their recipe ids. Pass schemeIds to avoid loading every recipe. */
+async function recipeIdsByScheme(schemeIds?: string[]): Promise<Map<string, string>> {
   const supabase = requireClient();
-  const { data, error } = await supabase
+  let query = supabase
     .from('painting_recipes')
     .select('id, scheme_id')
     .not('scheme_id', 'is', null);
-  if (error) {
-    throw new Error(error.message);
+  if (schemeIds?.length) {
+    query = query.in('scheme_id', schemeIds);
   }
+  const { data, error } = await query;
+  throwIfError(error);
   const map = new Map<string, string>();
   for (const row of data ?? []) {
     if (row.scheme_id) {
@@ -135,30 +133,27 @@ async function recipeIdsByScheme(): Promise<Map<string, string>> {
 
 export async function listSchemes(): Promise<PaintingScheme[]> {
   const supabase = requireClient();
-  const [{ data, error }, recipes] = await Promise.all([
-    supabase.from('painting_schemes').select(SCHEME_SELECT).order('updated_at', { ascending: false }),
-    recipeIdsByScheme(),
-  ]);
-  if (error) {
-    throw new Error(error.message);
-  }
-  return ((data ?? []) as SchemeRow[]).map((row) => mapScheme(row, recipes.get(row.id) ?? null));
+  const { data, error } = await supabase
+    .from('painting_schemes')
+    .select(SCHEME_SELECT)
+    .order('updated_at', { ascending: false });
+  throwIfError(error);
+  const rows = (data ?? []) as SchemeRow[];
+  const scopedRecipes = await recipeIdsByScheme(rows.map((row) => row.id));
+  return rows.map((row) => mapScheme(row, scopedRecipes.get(row.id) ?? null));
 }
 
 export async function listSchemesForMiniature(userMiniatureId: string): Promise<PaintingScheme[]> {
   const supabase = requireClient();
-  const [{ data, error }, recipes] = await Promise.all([
-    supabase
-      .from('painting_schemes')
-      .select(SCHEME_SELECT)
-      .eq('user_miniature_id', userMiniatureId)
-      .order('updated_at', { ascending: false }),
-    recipeIdsByScheme(),
-  ]);
-  if (error) {
-    throw new Error(error.message);
-  }
-  return ((data ?? []) as SchemeRow[]).map((row) => mapScheme(row, recipes.get(row.id) ?? null));
+  const { data, error } = await supabase
+    .from('painting_schemes')
+    .select(SCHEME_SELECT)
+    .eq('user_miniature_id', userMiniatureId)
+    .order('updated_at', { ascending: false });
+  throwIfError(error);
+  const rows = (data ?? []) as SchemeRow[];
+  const recipes = await recipeIdsByScheme(rows.map((row) => row.id));
+  return rows.map((row) => mapScheme(row, recipes.get(row.id) ?? null));
 }
 
 export async function getScheme(id: string): Promise<PaintingScheme | null> {
@@ -168,13 +163,11 @@ export async function getScheme(id: string): Promise<PaintingScheme | null> {
     .select(SCHEME_SELECT)
     .eq('id', id)
     .maybeSingle();
-  if (error) {
-    throw new Error(error.message);
-  }
+  throwIfError(error);
   if (!data) {
     return null;
   }
-  const recipes = await recipeIdsByScheme();
+  const recipes = await recipeIdsByScheme([id]);
   return mapScheme(data as SchemeRow, recipes.get(id) ?? null);
 }
 
@@ -247,7 +240,7 @@ export async function updateScheme(
   if (error || !data) {
     throw new Error(error?.message ?? 'No se pudo actualizar el esquema.');
   }
-  const recipes = await recipeIdsByScheme();
+  const recipes = await recipeIdsByScheme([id]);
   return mapScheme(data as SchemeRow, recipes.get(id) ?? null);
 }
 
@@ -259,13 +252,9 @@ export async function deleteScheme(id: string): Promise<void> {
     .eq('id', id)
     .maybeSingle();
   const { error: recipeError } = await supabase.from('painting_recipes').delete().eq('scheme_id', id);
-  if (recipeError) {
-    throw new Error(recipeError.message);
-  }
+  throwIfError(recipeError);
   const { error } = await supabase.from('painting_schemes').delete().eq('id', id);
-  if (error) {
-    throw new Error(error.message);
-  }
+  throwIfError(error);
   if (scheme?.preview_path) {
     await supabase.storage.from('user-private').remove([scheme.preview_path]);
   }
@@ -307,12 +296,14 @@ export async function createRecipeForScheme(scheme: PaintingScheme): Promise<str
     .from('painting_recipes')
     .update({ current_version_id: version.id })
     .eq('id', recipe.id);
-  if (updateError) {
-    throw new Error(updateError.message);
-  }
+  throwIfError(updateError);
   return recipe.id;
 }
 
+/**
+ * Loads the current recipe version and assembles zones, layers, paints, and step progress.
+ * Progress is stored separately in user_step_progress and joined here.
+ */
 export async function getRecipe(id: string): Promise<PaintingRecipe | null> {
   const supabase = requireClient();
   const { data, error } = await supabase
@@ -320,9 +311,7 @@ export async function getRecipe(id: string): Promise<PaintingRecipe | null> {
     .select('id, user_miniature_id, scheme_id, current_version_id')
     .eq('id', id)
     .maybeSingle();
-  if (error) {
-    throw new Error(error.message);
-  }
+  throwIfError(error);
   if (!data) {
     return null;
   }
@@ -336,9 +325,7 @@ export async function getRecipe(id: string): Promise<PaintingRecipe | null> {
     .select('id, version_number, notes')
     .eq('id', recipe.current_version_id)
     .maybeSingle();
-  if (versionError) {
-    throw new Error(versionError.message);
-  }
+  throwIfError(versionError);
   if (!version) {
     return null;
   }
@@ -348,9 +335,7 @@ export async function getRecipe(id: string): Promise<PaintingRecipe | null> {
     .select('id, name, sort_order')
     .eq('recipe_version_id', recipe.current_version_id)
     .order('sort_order', { ascending: true });
-  if (zoneError) {
-    throw new Error(zoneError.message);
-  }
+  throwIfError(zoneError);
 
   const zoneRows = (zones ?? []) as ZoneRow[];
   const zoneIds = zoneRows.map((zone) => zone.id);
@@ -363,9 +348,7 @@ export async function getRecipe(id: string): Promise<PaintingRecipe | null> {
       )
       .in('recipe_zone_id', zoneIds)
       .order('sort_order', { ascending: true });
-    if (stepError) {
-      throw new Error(stepError.message);
-    }
+    throwIfError(stepError);
     steps = (stepRows ?? []) as StepRow[];
   }
 
@@ -385,12 +368,8 @@ export async function getRecipe(id: string): Promise<PaintingRecipe | null> {
           .eq('recipe_version_id', recipe.current_version_id)
           .in('recipe_step_id', stepIds),
       ]);
-    if (paintError) {
-      throw new Error(paintError.message);
-    }
-    if (progressError) {
-      throw new Error(progressError.message);
-    }
+    throwIfError(paintError);
+    throwIfError(progressError);
     paints = (paintRows ?? []) as StepPaintRow[];
     progress = (progressRows ?? []) as ProgressRow[];
   }
@@ -457,9 +436,7 @@ export async function addRecipeZone(versionId: string, name: string, sortOrder: 
     name: name.trim(),
     sort_order: sortOrder,
   });
-  if (error) {
-    throw new Error(error.message);
-  }
+  throwIfError(error);
 }
 
 export async function addRecipeStep(
@@ -481,9 +458,7 @@ export async function addRecipeStep(
     instructions: optionalText(input.instructions ?? ''),
     sort_order: input.sortOrder,
   });
-  if (error) {
-    throw new Error(error.message);
-  }
+  throwIfError(error);
 }
 
 export async function addStepPaint(
@@ -500,9 +475,7 @@ export async function addStepPaint(
     manual_paint_label: input.paintId ? null : optionalText(input.label),
     parts,
   });
-  if (error) {
-    throw new Error(error.message);
-  }
+  throwIfError(error);
 }
 
 export async function updateRecipeZone(id: string, name: string): Promise<void> {
@@ -511,17 +484,13 @@ export async function updateRecipeZone(id: string, name: string): Promise<void> 
     .from('recipe_zones')
     .update({ name: name.trim() })
     .eq('id', id);
-  if (error) {
-    throw new Error(error.message);
-  }
+  throwIfError(error);
 }
 
 export async function deleteRecipeZone(id: string): Promise<void> {
   const supabase = requireClient();
   const { error } = await supabase.from('recipe_zones').delete().eq('id', id);
-  if (error) {
-    throw new Error(error.message);
-  }
+  throwIfError(error);
 }
 
 export async function updateRecipeZoneOrder(id: string, sortOrder: number): Promise<void> {
@@ -530,9 +499,7 @@ export async function updateRecipeZoneOrder(id: string, sortOrder: number): Prom
     .from('recipe_zones')
     .update({ sort_order: sortOrder })
     .eq('id', id);
-  if (error) {
-    throw new Error(error.message);
-  }
+  throwIfError(error);
 }
 
 export async function updateRecipeStep(id: string, name: string): Promise<void> {
@@ -541,17 +508,13 @@ export async function updateRecipeStep(id: string, name: string): Promise<void> 
     .from('recipe_steps')
     .update({ name: name.trim() })
     .eq('id', id);
-  if (error) {
-    throw new Error(error.message);
-  }
+  throwIfError(error);
 }
 
 export async function deleteRecipeStep(id: string): Promise<void> {
   const supabase = requireClient();
   const { error } = await supabase.from('recipe_steps').delete().eq('id', id);
-  if (error) {
-    throw new Error(error.message);
-  }
+  throwIfError(error);
 }
 
 export async function updateRecipeStepOrder(id: string, sortOrder: number): Promise<void> {
@@ -560,9 +523,7 @@ export async function updateRecipeStepOrder(id: string, sortOrder: number): Prom
     .from('recipe_steps')
     .update({ sort_order: sortOrder })
     .eq('id', id);
-  if (error) {
-    throw new Error(error.message);
-  }
+  throwIfError(error);
 }
 
 export async function updateStepPaintParts(id: string, parts: number | null): Promise<void> {
@@ -572,36 +533,11 @@ export async function updateStepPaintParts(id: string, parts: number | null): Pr
     .from('recipe_step_paints')
     .update({ parts: nextParts })
     .eq('id', id);
-  if (error) {
-    throw new Error(error.message);
-  }
+  throwIfError(error);
 }
 
 export async function deleteStepPaint(id: string): Promise<void> {
   const supabase = requireClient();
   const { error } = await supabase.from('recipe_step_paints').delete().eq('id', id);
-  if (error) {
-    throw new Error(error.message);
-  }
-}
-
-export async function setStepDone(
-  versionId: string,
-  stepId: string,
-  done: boolean,
-): Promise<void> {
-  const supabase = requireClient();
-  const userId = await requireUserId();
-  const { error } = await supabase.from('user_step_progress').upsert(
-    {
-      user_id: userId,
-      recipe_step_id: stepId,
-      recipe_version_id: versionId,
-      is_done: done,
-    },
-    { onConflict: 'user_id,recipe_step_id,recipe_version_id' },
-  );
-  if (error) {
-    throw new Error(error.message);
-  }
+  throwIfError(error);
 }

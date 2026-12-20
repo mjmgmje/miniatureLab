@@ -2,6 +2,7 @@ import { FunctionsHttpError } from '@supabase/supabase-js';
 
 import type { GeneratedSchemeOption } from '@/domain/aiScheme';
 import { requireClient } from '@/services/requireClient';
+import { throwIfError } from '@/services/supabaseError';
 
 export class AiUnavailableError extends Error {
   constructor(message = 'La IA no está configurada en el servidor. No se simulan esquemas ni respuestas.') {
@@ -105,9 +106,7 @@ export async function listAiMessages(miniatureId: string): Promise<AiMessage[]> 
     .select('id')
     .eq('user_miniature_id', miniatureId)
     .maybeSingle();
-  if (error) {
-    throw new Error(error.message);
-  }
+  throwIfError(error);
   if (!conversation) {
     return [];
   }
@@ -116,9 +115,7 @@ export async function listAiMessages(miniatureId: string): Promise<AiMessage[]> 
     .select('id, role, content, created_at')
     .eq('conversation_id', conversation.id)
     .order('created_at', { ascending: true });
-  if (messageError) {
-    throw new Error(messageError.message);
-  }
+  throwIfError(messageError);
   return ((data ?? []) as {
     id: string;
     role: string;

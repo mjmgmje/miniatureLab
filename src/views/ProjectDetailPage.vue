@@ -120,18 +120,12 @@
 
       <section class="ml-stack">
         <h2 class="ml-section-title">{{ t('projects.addMiniature') }}</h2>
-        <div class="ml-search-row is-single">
-          <label class="ml-search">
-            <ion-icon :icon="searchOutline" aria-hidden="true" />
-            <input
-              :value="addQuery"
-              type="search"
-              :placeholder="t('collection.searchPlaceholder')"
-              :aria-label="t('collection.searchPlaceholder')"
-              @input="addQuery = ($event.target as HTMLInputElement).value"
-            >
-          </label>
-        </div>
+        <SearchFilterBar
+          :model-value="addQuery"
+          :placeholder="t('collection.searchPlaceholder')"
+          :show-filter="false"
+          @update:model-value="addQuery = $event"
+        />
         <EmptyState
           v-if="availableMiniatures.length === 0"
           :show-chip="false"
@@ -213,7 +207,6 @@ import {
   chevronDownOutline,
   imageOutline,
   removeOutline,
-  searchOutline,
   trashOutline,
 } from 'ionicons/icons';
 import { computed, ref } from 'vue';
@@ -224,6 +217,8 @@ import AppPage from '@/components/AppPage.vue';
 import EmptyState from '@/components/EmptyState.vue';
 import LoadFade from '@/components/LoadFade.vue';
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue';
+import SearchFilterBar from '@/components/SearchFilterBar.vue';
+import { useProjectTaxonomy } from '@/composables/useProjectTaxonomy';
 import {
   collectionDisplayName,
   finishedCount,
@@ -254,8 +249,14 @@ const factionId = ref('');
 const addQuery = ref('');
 const message = ref<string | null>(null);
 const confirmDelete = ref(false);
-const gameOpen = ref(false);
-const factionOpen = ref(false);
+const {
+  gameOpen,
+  factionOpen,
+  selectedGameName,
+  selectedFactionName,
+  gameButtons,
+  factionButtons,
+} = useProjectTaxonomy(gameId, factionId);
 
 const members = computed(() =>
   project.value ? projectsStore.miniaturesFor(project.value.id) : [],
@@ -274,54 +275,6 @@ const visibleAvailable = computed(() => {
     collectionDisplayName(item, locale.value).toLocaleLowerCase(locale.value).includes(query),
   );
 });
-const visibleFactions = computed(() =>
-  collectionStore.factions.filter((faction) => !gameId.value || faction.gameId === gameId.value),
-);
-const selectedGameName = computed(() => {
-  const game = collectionStore.games.find((entry) => entry.id === gameId.value);
-  if (!game) {
-    return t('common.none');
-  }
-  return locale.value === 'en' ? game.nameEn : game.nameEs;
-});
-const selectedFactionName = computed(() => {
-  const faction = visibleFactions.value.find((entry) => entry.id === factionId.value);
-  if (!faction) {
-    return t('projects.noFaction');
-  }
-  return locale.value === 'en' ? faction.nameEn : (faction.nameEs || faction.nameEn);
-});
-const gameButtons = computed(() => [
-  {
-    text: t('common.none'),
-    handler: () => {
-      onGame('');
-    },
-  },
-  ...collectionStore.games.map((game) => ({
-    text: locale.value === 'en' ? game.nameEn : game.nameEs,
-    handler: () => {
-      onGame(game.id);
-    },
-  })),
-  { text: t('common.cancel'), role: 'cancel' as const },
-]);
-const factionButtons = computed(() => [
-  {
-    text: t('projects.noFaction'),
-    handler: () => {
-      factionId.value = '';
-    },
-  },
-  ...visibleFactions.value.map((faction) => ({
-    text: locale.value === 'en' ? faction.nameEn : (faction.nameEs || faction.nameEn),
-    handler: () => {
-      factionId.value = faction.id;
-    },
-  })),
-  { text: t('common.cancel'), role: 'cancel' as const },
-]);
-
 const deleteButtons = computed(() => [
   { text: t('common.cancel'), role: 'cancel' },
   {
@@ -359,11 +312,6 @@ async function load(): Promise<void> {
   } finally {
     loading.value = false;
   }
-}
-
-function onGame(value: string): void {
-  gameId.value = value;
-  factionId.value = '';
 }
 
 async function onSave(): Promise<void> {

@@ -21,15 +21,12 @@ import {
 } from '@/services/catalogLookupService';
 import {
   addCatalogMiniature,
-  addMiniaturePhoto,
   createCustomMiniature,
   deleteCollectionItem,
   getCollectionItem,
   listCollection,
-  listMiniaturePhotos,
   resolveItemImageUrl,
   updateCollectionItem,
-  type CollectionPhoto,
 } from '@/services/collectionService';
 import { useAppStore } from '@/stores/app';
 
@@ -182,14 +179,6 @@ export const useCollectionStore = defineStore('collection', () => {
     await refresh();
   }
 
-  async function photosFor(id: string): Promise<CollectionPhoto[]> {
-    return listMiniaturePhotos(id);
-  }
-
-  async function addPhoto(id: string, file: File): Promise<void> {
-    await addMiniaturePhoto(id, file);
-  }
-
   function setFilters(next: Partial<CollectionFilters>): void {
     filters.value = { ...filters.value, ...next };
   }
@@ -220,8 +209,6 @@ export const useCollectionStore = defineStore('collection', () => {
     addCustom,
     saveItem,
     removeItem,
-    photosFor,
-    addPhoto,
     setFilters,
     setSort,
   };
