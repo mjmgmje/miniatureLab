@@ -39,7 +39,18 @@ No hay claves privadas en este repositorio. Supabase, Google OAuth y OpenAI **no
 
 ## Icono
 
-El icono real de MiniatureLab no estaba en el entorno. `public/favicon-temporary.svg` y el marcador de la interfaz son temporales. No son el icono definitivo.
+El icono entregado se usa sin rediseño:
+
+- `resources/icon.jpg`: archivo original, 1024×1024, recurso de Capacitor.
+- `resources/icon.png`: el mismo archivo en PNG, para `@capacitor/assets`.
+- `public/icon.jpg`: icono de la interfaz.
+- `public/favicon.png`, `public/apple-touch-icon.png` y los tamaños del manifiesto: recortes del mismo archivo.
+
+Cuando existan los proyectos nativos:
+
+```bash
+npx @capacitor/assets generate --iconBackgroundColor '#160B30' --iconBackgroundColorDark '#160B30' --pwa --ios --android
+```
 
 ## Capacitor
 

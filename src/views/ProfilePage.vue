@@ -5,7 +5,6 @@
       <p class="ml-note">
         {{ appStore.supabaseConfigured ? t('profile.supabasePresent') : t('profile.supabaseMissing') }}
       </p>
-      <p class="ml-note ml-muted">{{ t('app.temporaryIcon') }}</p>
     </section>
     <section class="ml-surface ml-empty">
       <h2>{{ t('profile.language') }}</h2>

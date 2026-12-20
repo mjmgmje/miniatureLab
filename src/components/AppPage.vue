@@ -15,7 +15,7 @@
         </ion-toolbar>
       </ion-header>
       <div class="ml-page ml-stack">
-        <TemporaryBrandMark />
+        <BrandMark />
         <slot />
       </div>
     </ion-content>
@@ -34,7 +34,7 @@ import {
 } from '@ionic/vue';
 import { useI18n } from 'vue-i18n';
 
-import TemporaryBrandMark from '@/components/TemporaryBrandMark.vue';
+import BrandMark from '@/components/BrandMark.vue';
 
 withDefaults(
   defineProps<{

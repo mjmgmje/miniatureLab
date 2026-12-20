@@ -2,7 +2,6 @@ export default {
   app: {
     name: 'MiniatureLab',
     tagline: 'Taller personal de miniaturas',
-    temporaryIcon: 'Marcador temporal: el icono real aún no está en el proyecto.',
   },
   tabs: {
     explore: 'Explorar',

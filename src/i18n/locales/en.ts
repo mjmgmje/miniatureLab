@@ -2,7 +2,6 @@ export default {
   app: {
     name: 'MiniatureLab',
     tagline: 'Personal miniature workshop',
-    temporaryIcon: 'Temporary placeholder: the real icon is not in the project yet.',
   },
   tabs: {
     explore: 'Explore',

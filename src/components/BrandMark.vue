@@ -1,6 +1,6 @@
 <template>
-  <div class="ml-brand" :title="t('app.temporaryIcon')">
-    <span class="ml-brand-mark" aria-hidden="true">ML</span>
+  <div class="ml-brand">
+    <img class="ml-brand-mark" src="/icon.jpg" :alt="t('app.name')" width="32" height="32" />
     <span>{{ t('app.name') }}</span>
   </div>
 </template>
