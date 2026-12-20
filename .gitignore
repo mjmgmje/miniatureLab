@@ -34,3 +34,6 @@ supabase/.branches
 # Capacitor native projects are generated locally when needed
 /ios
 /android
+
+# Private, local image import reports and checkpoints
+/.miniset-import/

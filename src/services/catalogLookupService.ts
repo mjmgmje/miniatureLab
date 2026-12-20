@@ -84,17 +84,26 @@ export async function listFactions(): Promise<CatalogFactionRef[]> {
 
 export async function listCatalogMiniatures(): Promise<CatalogMiniatureOption[]> {
   const supabase = requireClient();
-  const { data, error } = await supabase
-    .from('catalog_miniatures')
-    .select('id, name_en, name_es, game_id, faction_id, games ( name_es, name_en ), factions ( name_es, name_en )')
-    .eq('status', 'active')
-    .order('name_en');
+  const pageSize = 500;
+  const rows: CatalogRow[] = [];
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await supabase
+      .from('catalog_miniatures')
+      .select('id, name_en, name_es, game_id, faction_id, games ( name_es, name_en ), factions ( name_es, name_en )')
+      .eq('status', 'active')
+      .order('name_en')
+      .order('id')
+      .range(offset, offset + pageSize - 1);
 
-  if (error) {
-    throw new Error(error.message);
+    if (error) {
+      throw new Error(error.message);
+    }
+    const page = (data ?? []) as CatalogRow[];
+    rows.push(...page);
+    if (page.length < pageSize) break;
   }
 
-  return ((data ?? []) as CatalogRow[]).map((row) => {
+  return rows.map((row) => {
     const game = firstRelation(row.games);
     const faction = firstRelation(row.factions);
     return {
@@ -110,3 +119,4 @@ export async function listCatalogMiniatures(): Promise<CatalogMiniatureOption[]>
     };
   });
 }
+

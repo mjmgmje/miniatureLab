@@ -1,0 +1,352 @@
+#!/usr/bin/env python3
+"""Private AoS catalogue enrichment. Default: metadata-only, resumable dry run."""
+import argparse
+import io
+import json
+import os
+import re
+import sys
+import time
+import unicodedata
+import urllib.error
+import urllib.parse
+import urllib.request
+import urllib.robotparser
+from html.parser import HTMLParser
+from pathlib import Path
+import fcntl
+
+BASE = "https://miniset.net"
+ROOT = "/sets/games-workshop/warhammer-age-of-sigmar"
+UA = "MiniatureLab/1.0 (private catalogue import)"
+BUCKET = "catalog-reference"
+# Legacy categories are explicitly associated with their parent faction.
+CATEGORY_PARENT = {
+    "gitmob-grots": "gloomspite-gitz", "moonclan-grots": "gloomspite-gitz",
+    "spiderfang-grots": "gloomspite-gitz", "troggoths": "gloomspite-gitz",
+    "clan-eshin": "skaven", "clan-pestilens": "skaven", "clan-verminus": "skaven",
+    "extremis-chamber": "stormcast-eternals", "lizardmen": "seraphon",
+}
+LIMIT = 8 * 1024 * 1024
+PRODUCT = re.compile(r"^/sets/(gw-[a-zA-Z0-9-]+)$")
+IMAGE = re.compile(r"^/files/set/(gw-[a-zA-Z0-9-]+)-\d+\.(jpg|jpeg|png|webp)$", re.I)
+
+
+def normalized(value):
+    s = unicodedata.normalize("NFKD", value.casefold())
+    s = "".join(c for c in s if not unicodedata.combining(c))
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", s.replace("’", "").replace("'", "")).split())
+
+
+def slug(value):
+    return normalized(value).replace(" ", "-")
+
+
+def unit_name(value):
+    return normalized(re.sub(r"\s*\(\d+ models?\)\s*$", "", value, flags=re.I))
+
+
+def source_url(value, pattern):
+    u = urllib.parse.urlsplit(urllib.parse.urljoin(BASE, value))
+    if (u.scheme, u.netloc) != ("https", "miniset.net") or u.query or u.fragment or not pattern.fullmatch(u.path):
+        raise ValueError("Unexpected Miniset URL")
+    return BASE + u.path
+
+
+class Listing(HTMLParser):
+    def __init__(self, faction):
+        super().__init__(convert_charrefs=True)
+        self.faction = faction
+        self.pending = None
+        self.products = {}
+        self.pages = set()
+        self.page_pattern = re.compile(re.escape(ROOT + "/" + faction) + r"(?:/page-[1-9]\d*)?")
+        self.gallery_count = 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag != "a":
+            return
+        a = dict(attrs)
+        href = a.get("href", "")
+        path = urllib.parse.urlsplit(href).path
+        classes = a.get("class", "").split()
+        if "colorbox" in classes:
+            self.pending = None
+            self.gallery_count += 1
+            if IMAGE.fullmatch(path) and a.get("title"):
+                try:
+                    self.pending = (a["title"], source_url(href, IMAGE))
+                except ValueError:
+                    pass
+        elif PRODUCT.fullmatch(path) and "black_link" in classes and self.pending:
+            title, image = self.pending
+            self.pending = None
+            product_id = PRODUCT.fullmatch(path).group(1)
+            if IMAGE.fullmatch(urllib.parse.urlsplit(image).path).group(1) != product_id:
+                return
+            self.products[product_id] = dict(product_id=product_id, name=title,
+                image_url=image, page_url=source_url(href, PRODUCT), faction=self.faction)
+        elif self.page_pattern.fullmatch(path):
+            try:
+                self.pages.add(source_url(href, self.page_pattern).removesuffix("/page-1"))
+            except ValueError:
+                pass
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+class Source:
+    last = 0.0
+
+    def __init__(self):
+        self.opener = urllib.request.build_opener(NoRedirect())
+        self.delay = 10
+        raw, _ = self.get(BASE + "/robots.txt", check_robots=False)
+        self.robots = urllib.robotparser.RobotFileParser()
+        self.robots.parse(raw.decode("utf-8").splitlines())
+        self.delay = max(10, self.robots.crawl_delay(UA) or 0, self.robots.crawl_delay("*") or 0)
+
+    def get(self, url, check_robots=True):
+        if urllib.parse.urlsplit(url).netloc != "miniset.net":
+            raise ValueError("Unexpected source host")
+        if check_robots and not self.robots.can_fetch(UA, url):
+            raise RuntimeError("robots.txt disallows requested URL")
+        time.sleep(max(0, Source.last + self.delay - time.monotonic()))
+        Source.last = time.monotonic()
+        request = urllib.request.Request(url, headers={"User-Agent": UA})
+        with self.opener.open(request, timeout=30) as response:
+            data = response.read(LIMIT + 1)
+            if len(data) > LIMIT:
+                raise RuntimeError("Source response exceeds size limit")
+            return data, response.headers.get_content_type()
+
+
+def atomic(path, value):
+    temp = path.with_suffix(".tmp")
+    temp.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding="utf-8")
+    temp.replace(path)
+
+
+class Supabase:
+    def __init__(self):
+        self.url = os.environ.get("SUPABASE_URL", "").rstrip("/")
+        self.key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
+        parsed = urllib.parse.urlsplit(self.url)
+        if parsed.scheme != "https" or not parsed.hostname or not parsed.hostname.endswith(".supabase.co") or parsed.netloc != parsed.hostname or parsed.path or parsed.query or parsed.fragment or not self.key:
+            raise RuntimeError("Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY locally")
+        self.opener = urllib.request.build_opener(NoRedirect())
+
+    def request(self, path, method="GET", body=None, content_type="application/json", headers=None):
+        h = {"apikey": self.key, "Authorization": "Bearer " + self.key, "Content-Type": content_type}
+        h.update(headers or {})
+        if body is not None and not isinstance(body, bytes):
+            body = json.dumps(body).encode()
+        with self.opener.open(urllib.request.Request(self.url + path, data=body, method=method, headers=h), timeout=30) as r:
+            data = r.read()
+            return json.loads(data) if data else None
+
+    def table(self, name, params):
+        return self.request("/rest/v1/" + name + "?" + urllib.parse.urlencode(params))
+
+    def pages(self, name, params):
+        offset = 0
+        while True:
+            batch = self.table(name, {**params, "limit": 500, "offset": offset})
+            yield from batch
+            if len(batch) < 500:
+                break
+            offset += len(batch)
+
+    def catalogue(self):
+        sources = self.table("catalog_sources", {"select": "id", "slug": "eq.wahapedia-aos4"})
+        if len(sources) != 1:
+            raise RuntimeError("Apply Wahapedia migration and import first")
+        return [dict(id=r["id"], name_en=r["name_en"], faction_name=r["factions"]["name_en"])
+                for r in self.pages("catalog_miniatures", {"select": "id,name_en,factions!inner(name_en)", "source_id": "eq."+sources[0]["id"], "status": "eq.active", "kind": "in.(unit,model)", "order": "id.asc"})]
+
+
+def candidates(rows, products):
+    by_name = {}
+    for p in products.values():
+        by_name.setdefault((p["faction"], normalized(p["name"])), []).append(p)
+    by_faction = {}
+    for p in products.values():
+        by_faction.setdefault(p["faction"], []).append(p)
+    report = []
+    for row in rows:
+        faction = slug(row["faction_name"])
+        found = by_name.get((faction, unit_name(row["name_en"])), [])
+        # Deduplicate by actual product; distinct editions stay ambiguous.
+        found = list({p["product_id"]: p for p in found}.values())
+        status = "exact" if len(found)==1 else "ambiguous" if found else "missing"
+        if not found:
+            # Related names are review-only. Never assume a kit or a variant is the same sculpt.
+            n = unit_name(row["name_en"])
+            def words(value):
+                return {w[:-1] if len(w)>3 and w.endswith("s") and not w.endswith("ss") else w for w in value.split()}
+            a = words(n)
+            scored = []
+            for p in by_faction.get(faction, []):
+                title = normalized(p["name"])
+                b = words(title)
+                overlap = len(a & b) / max(len(a), len(b), 1)
+                if overlap >= 0.60 and a & b:
+                    scored.append((overlap, p))
+            found = [p for _,p in sorted(scored, key=lambda x:(-x[0],x[1]["product_id"]))[:5]]
+            if found: status = "review"
+        report.append({"id": row.get("id", row.get("external_id")), "name": row["name_en"],
+            "faction": row["faction_name"], "status": status, "candidates": found})
+    return report
+
+
+def crawl(state, path, factions, max_pages):
+    source = Source()
+    for f in factions:
+        state["pending"].setdefault(f, [BASE + ROOT + "/" + f])
+    count = 0
+    visited = set(state["visited"])
+    while any(state["pending"][f] for f in factions):
+        if max_pages and count >= max_pages:
+            break
+        faction = next(f for f in factions if state["pending"][f])
+        queue = state["pending"][faction]
+        url = queue[0]
+        if url in visited:
+            queue.pop(0)
+            atomic(path, state)
+            continue
+        page, content_type = source.get(url)
+        if content_type != "text/html":
+            raise RuntimeError("Unexpected listing type; checkpoint preserved")
+        parser = Listing(faction)
+        parser.feed(page.decode("utf-8"))
+        if not parser.products:
+            raise RuntimeError("No recognisable products; checkpoint preserved: " + url)
+        for pid, product in parser.products.items():
+            canonical = CATEGORY_PARENT.get(faction, faction)
+            state["products"][canonical + ":" + pid] = {**product, "faction": canonical}
+        queue.pop(0)
+        visited.add(url)
+        state["visited"].append(url)
+        queue.extend(sorted(parser.pages - visited - set(queue)))
+        atomic(path, state)
+        count += 1
+        print(f"{count}: {faction} — {len(parser.products)} products, {len(state['products'])} indexed", flush=True)
+
+
+def apply(db, state, report, approvals, rights_note):
+    # Approval is explicit: the operator must confirm source access and rights.
+    if not rights_note.strip():
+        raise RuntimeError("Supply documented image rights / permission with --rights-note")
+    from PIL import Image
+    Image.MAX_IMAGE_PIXELS = 30_000_000
+    source_rows = db.table("catalog_sources", {"slug": "eq.miniset-aos", "select": "id"})
+    if len(source_rows) != 1:
+        raise RuntimeError("Apply Miniset migration first")
+    source_id = source_rows[0]["id"]
+    existing = {r["catalog_miniature_id"] for r in db.pages("catalog_assets", {
+        "select": "catalog_miniature_id", "kind": "eq.reference_image", "is_available": "eq.true", "order": "id.asc"})}
+    known = {row["id"]: row for row in report}
+    for id_, product_id in approvals.items():
+        if id_ not in known or not any(p["product_id"] == product_id for p in known[id_]["candidates"]):
+            raise RuntimeError("Approval does not match candidate: " + id_)
+    source = Source()
+    uploaded = set()
+    for row in report:
+        id_ = row["id"]
+        if id_ in existing or id_ not in approvals:
+            continue
+        selected = next((p for p in row["candidates"] if p["product_id"] == approvals[id_]), None)
+        if not selected:
+            raise RuntimeError("Approval does not match candidate: " + id_)
+        image_url = source_url(selected["image_url"], IMAGE)
+        page_url = source_url(selected["page_url"], PRODUCT)
+        path = "miniset/" + selected["product_id"] + ".webp"
+        if path not in uploaded:
+            # Reuse an existing object on restart; never overwrite another image.
+            try:
+                db.request("/storage/v1/object/info/" + BUCKET + "/" + path)
+            except urllib.error.HTTPError as e:
+                if e.code not in (400, 404):
+                    raise
+                data, kind = source.get(image_url)
+                if kind not in ("image/jpeg", "image/png", "image/webp"):
+                    raise RuntimeError("Unexpected image type")
+                with Image.open(io.BytesIO(data)) as im:
+                    im.thumbnail((768, 768))
+                    buf = io.BytesIO()
+                    im.convert("RGB").save(buf, "WEBP", quality=83)
+                db.request("/storage/v1/object/" + BUCKET + "/" + path, "POST", buf.getvalue(), "image/webp", {"x-upsert": "false"})
+            uploaded.add(path)
+        # Recheck on server and preserve preexisting references; RPC is service-only.
+        db.request("/rest/v1/rpc/add_miniset_reference", "POST", {
+            "p_miniature": id_, "p_storage_path": path, "p_page_url": page_url,
+            "p_image_url": image_url, "p_rights_note": rights_note})
+        print("Saved approved reference:", row["name"], flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--state-dir", default=".miniset-import")
+    parser.add_argument("--catalog-json", help="Local dry-run source (no Supabase)")
+    parser.add_argument("--faction", action="append", help="Limit to named faction(s)")
+    parser.add_argument("--max-pages", type=int, default=0, help="Stop after N listing pages (0 = all)")
+    parser.add_argument("--refresh", action="store_true", help="Start a fresh index for selected factions")
+    parser.add_argument("--report-only", action="store_true", help="Match existing checkpoint without contacting Miniset")
+    parser.add_argument("--apply-approved", help="JSON object of catalogue UUID to approved Miniset product ID; skip crawl")
+    parser.add_argument("--apply-exact", action="store_true", help="Apply unambiguous exact matches after explicit rights verification for all selected images")
+    parser.add_argument("--rights-note", default="", help="Document permitted usage for approved images")
+    args = parser.parse_args()
+    if args.max_pages < 0:
+        parser.error("--max-pages must be >= 0")
+    if args.apply_approved and args.apply_exact:
+        parser.error("Choose one approval mode")
+    if args.catalog_json and (args.apply_approved or args.apply_exact):
+        parser.error("Cannot apply a local dry run")
+    if (args.apply_approved or args.apply_exact) and not args.rights_note.strip():
+        parser.error("You must verify reuse rights before applying and document them in --rights-note")
+    directory = Path(args.state_dir)
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with (directory / "lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        db = None if args.catalog_json else Supabase()
+        rows = json.loads(Path(args.catalog_json).read_text()) if args.catalog_json else db.catalogue()
+        if args.faction:
+            rows = [r for r in rows if slug(r["faction_name"]) in {slug(f) for f in args.faction}]
+        if not rows:
+            raise RuntimeError("No catalogue rows selected")
+        path = directory / "checkpoint.json"
+        state = json.loads(path.read_text()) if path.exists() else {"pending": {}, "visited": [], "products": {}}
+        parents = {slug(r["faction_name"]) for r in rows}
+        factions = sorted(parents | {k for k,v in CATEGORY_PARENT.items() if v in parents})
+        if args.refresh:
+            if args.report_only or args.apply_approved:
+                parser.error("--refresh requires crawling")
+            for f in factions:
+                state["pending"].pop(f, None)
+            state["visited"] = [url for url in state["visited"] if not any(url == BASE+ROOT+"/"+f or url.startswith(BASE+ROOT+"/"+f+"/") for f in factions)]
+            state["products"] = {k:v for k,v in state["products"].items() if v["faction"] not in parents}
+            atomic(path, state)
+        if not args.report_only and not args.apply_approved:
+            crawl(state, path, factions, args.max_pages)
+        report = candidates(rows, state["products"])
+        atomic(directory / "report.json", report)
+        print({s: sum(r["status"]==s for r in report) for s in ("exact","ambiguous","review","missing")})
+        if args.apply_exact and any(state["pending"].get(f) or f not in state["pending"] for f in factions):
+            raise RuntimeError("Complete the selected faction index before bulk approval")
+        if args.apply_approved or args.apply_exact:
+            approvals = ({r["id"]: r["candidates"][0]["product_id"] for r in report if r["status"] == "exact"}
+                         if args.apply_exact else json.loads(Path(args.apply_approved).read_text()))
+            if not isinstance(approvals, dict):
+                raise RuntimeError("Approval file must be a UUID -> product ID mapping")
+            apply(db, state, report, approvals, args.rights_note)
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (RuntimeError, ValueError, OSError, urllib.error.HTTPError) as e:
+        print("Stopped safely:", e, file=sys.stderr)
+        sys.exit(1)

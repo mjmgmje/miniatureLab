@@ -40,6 +40,8 @@ export const useCollectionStore = defineStore('collection', () => {
   const games = ref<CatalogGameRef[]>([]);
   const factions = ref<CatalogFactionRef[]>([]);
   const catalog = ref<CatalogMiniatureOption[]>([]);
+  const catalogLoading = ref(false);
+  const catalogError = ref<string | null>(null);
   const filters = ref<CollectionFilters>({ ...DEFAULT_COLLECTION_FILTERS });
   const sort = ref<CollectionSort>('updated_at');
   const imageUrls = ref<Record<string, string>>({});
@@ -65,14 +67,26 @@ export const useCollectionStore = defineStore('collection', () => {
       return;
     }
 
-    const [nextGames, nextFactions, nextCatalog] = await Promise.all([
+    const [nextGames, nextFactions] = await Promise.all([
       listGames(),
       listFactions(),
-      listCatalogMiniatures(),
     ]);
     games.value = nextGames;
     factions.value = nextFactions;
-    catalog.value = nextCatalog;
+  }
+
+  async function refreshCatalog(): Promise<void> {
+    if (!configured.value || catalogLoading.value) return;
+    catalogLoading.value = true;
+    catalogError.value = null;
+    try {
+      await refreshLookups();
+      catalog.value = await listCatalogMiniatures();
+    } catch (error) {
+      catalogError.value = error instanceof Error ? error.message : 'No se pudo cargar el catálogo.';
+    } finally {
+      catalogLoading.value = false;
+    }
   }
 
   async function refresh(): Promise<void> {
@@ -179,6 +193,9 @@ export const useCollectionStore = defineStore('collection', () => {
     games,
     factions,
     catalog,
+    catalogLoading,
+    catalogError,
+    refreshCatalog,
     filters,
     sort,
     imageUrls,
@@ -195,3 +212,4 @@ export const useCollectionStore = defineStore('collection', () => {
     setSort,
   };
 });
+

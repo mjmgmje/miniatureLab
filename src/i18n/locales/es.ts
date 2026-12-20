@@ -41,10 +41,11 @@ export default {
     finished: 'Terminadas',
   },
   explore: {
+    loadMore: 'Cargar más',
     title: 'Explorar',
     emptyTitle: 'El catálogo aún no está disponible',
     emptyBody:
-      'Todavía no hay una fuente permitida para sincronizar miniaturas. Esta pantalla no muestra datos de ejemplo ni un catálogo inventado.',
+      'Todavía no hay miniaturas sincronizadas.',
   },
   collection: {
     title: 'Colección',
@@ -333,3 +334,4 @@ export default {
     themePiedra: 'Piedra clara',
   },
 } as const;
+

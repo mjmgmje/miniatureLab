@@ -5,7 +5,7 @@ import {
 } from '@/domain/collection';
 import { optionalText } from '@/domain/customMiniature';
 import { requireClient, requireUserId } from '@/services/requireClient';
-import { createPrivateSignedUrl, uploadPrivateFile } from '@/services/storageService';
+import { createCatalogSignedUrl, createPrivateSignedUrl, uploadPrivateFile } from '@/services/storageService';
 
 interface NestedGame {
   name_es: string;
@@ -365,10 +365,12 @@ export async function addMiniaturePhoto(miniatureId: string, file: File): Promis
 }
 
 export async function resolveItemImageUrl(item: CollectionItem): Promise<string | null> {
-  if (!item.customImagePath) {
-    return null;
+  if (item.customImagePath) {
+    const custom = await createPrivateSignedUrl(item.customImagePath);
+    if (custom) return custom;
   }
-  return createPrivateSignedUrl(item.customImagePath);
+  if (!item.catalogMiniatureId) return null;
+  return resolveCatalogImageUrl(await listCatalogAssets(item.catalogMiniatureId));
 }
 
 export interface CatalogAsset {
@@ -408,4 +410,15 @@ export async function listCatalogAssets(catalogMiniatureId: string): Promise<Cat
       storagePath: row.storage_path,
       externalUrl: row.external_url,
     }));
+}
+
+export async function resolveCatalogImageUrl(assets: CatalogAsset[]): Promise<string | null> {
+  const references = assets.filter(asset => asset.kind === 'reference_image');
+  for (const asset of references) {
+    if (asset.storagePath?.startsWith('miniset/')) {
+      const signed = await createCatalogSignedUrl(asset.storagePath);
+      if (signed) return signed;
+    }
+  }
+  return references.find(asset => Boolean(asset.externalUrl))?.externalUrl ?? null;
 }

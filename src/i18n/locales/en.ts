@@ -41,10 +41,11 @@ export default {
     finished: 'Finished',
   },
   explore: {
+    loadMore: 'Load more',
     title: 'Explore',
     emptyTitle: 'The catalog is not available yet',
     emptyBody:
-      'There is still no permitted source to sync miniatures. This screen does not show sample data or an invented catalog.',
+      'No miniatures have been synced yet.',
   },
   collection: {
     title: 'Collection',
@@ -333,3 +334,4 @@ export default {
     themePiedra: 'Light stone',
   },
 } as const;
+

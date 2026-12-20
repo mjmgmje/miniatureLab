@@ -275,6 +275,7 @@ import { paintDisplayName, paintHex } from '@/domain/paint';
 import { AiUnavailableError, listAiMessages, requestMiniatureAi, type AiMessage } from '@/services/aiService';
 import {
   listCatalogAssets,
+  resolveCatalogImageUrl,
   type CatalogAsset,
 } from '@/services/collectionService';
 import { createPrivateSignedUrl } from '@/services/storageService';
@@ -454,8 +455,7 @@ async function load(): Promise<void> {
       ? await listCatalogAssets(item.value.catalogMiniatureId)
       : [];
     if (!imageUrl.value) {
-      const reference = catalogAssets.value.find((asset) => asset.kind === 'reference_image');
-      imageUrl.value = reference?.externalUrl ?? null;
+      imageUrl.value = await resolveCatalogImageUrl(catalogAssets.value);
     }
     schemes.value = sortSchemesForChoice(await labStore.schemesFor(id));
     activeSchemeId.value = schemes.value[0]?.id ?? '';

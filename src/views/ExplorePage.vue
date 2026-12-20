@@ -1,14 +1,17 @@
 <template>
   <AppPage :title="t('explore.title')">
-    <EmptyState :title="t('explore.emptyTitle')" :body="t('explore.emptyBody')" />
+    <CatalogBrowser />
   </AppPage>
 </template>
 
 <script setup lang="ts">
+import { onIonViewWillEnter } from '@ionic/vue';
 import { useI18n } from 'vue-i18n';
-
 import AppPage from '@/components/AppPage.vue';
-import EmptyState from '@/components/EmptyState.vue';
+import CatalogBrowser from '@/components/CatalogBrowser.vue';
+import { useCollectionStore } from '@/stores/collection';
 
 const { t } = useI18n();
+const collectionStore = useCollectionStore();
+onIonViewWillEnter(() => { void collectionStore.refreshCatalog(); });
 </script>
