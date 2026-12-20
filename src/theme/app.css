@@ -1,0 +1,106 @@
+html,
+body,
+ion-app {
+  background: var(--ml-bg);
+  color: var(--ml-text);
+}
+
+ion-content {
+  --background: var(--ml-bg);
+  --color: var(--ml-text);
+  --padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+}
+
+ion-header ion-toolbar:first-of-type {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+ion-toolbar {
+  --background: var(--ml-surface);
+  --color: var(--ml-text);
+}
+
+ion-tab-bar {
+  --background: var(--ml-surface);
+  --color: var(--ml-text-muted);
+  --color-selected: var(--ml-action);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  border-top: 1px solid var(--ml-border);
+}
+
+ion-tab-button {
+  --color: var(--ml-text-muted);
+  --color-selected: var(--ml-action);
+  min-height: 56px;
+}
+
+.ml-page {
+  padding: 16px 16px calc(24px + env(safe-area-inset-bottom, 0px));
+}
+
+.ml-surface {
+  background: var(--ml-surface);
+  border: 1px solid var(--ml-border);
+  border-radius: 16px;
+}
+
+.ml-muted {
+  color: var(--ml-text-muted);
+}
+
+.ml-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ml-brand-mark {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  background: var(--ml-surface);
+  border: 1px solid var(--ml-primary);
+  color: var(--ml-text);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.ml-empty {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  padding: 20px;
+}
+
+.ml-empty h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.ml-empty p {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.ml-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(139, 92, 246, 0.18);
+  color: var(--ml-text);
+  font-size: 0.8rem;
+}
+
+.ml-stack {
+  display: grid;
+  gap: 12px;
+}
+
+.ml-note {
+  font-size: 0.9rem;
+  line-height: 1.45;
+}

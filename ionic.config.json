@@ -1,0 +1,7 @@
+{
+  "name": "MiniatureLab",
+  "integrations": {
+    "capacitor": {}
+  },
+  "type": "vue-vite"
+}

@@ -1,0 +1,57 @@
+:root,
+:root.ios,
+:root.md {
+  --ml-bg: #160b30;
+  --ml-surface: #29203d;
+  --ml-primary: #8b5cf6;
+  --ml-action: #22d3ee;
+  --ml-accent: #ec4899;
+  --ml-text: #f8f5ff;
+  --ml-text-muted: #c9c0dc;
+  --ml-border: rgba(248, 245, 255, 0.12);
+
+  --ion-background-color: var(--ml-bg);
+  --ion-background-color-rgb: 22, 11, 48;
+  --ion-text-color: var(--ml-text);
+  --ion-text-color-rgb: 248, 245, 255;
+
+  --ion-toolbar-background: var(--ml-surface);
+  --ion-toolbar-color: var(--ml-text);
+  --ion-tab-bar-background: var(--ml-surface);
+  --ion-tab-bar-color: var(--ml-text-muted);
+  --ion-tab-bar-color-selected: var(--ml-action);
+
+  --ion-item-background: var(--ml-surface);
+  --ion-card-background: var(--ml-surface);
+  --ion-border-color: var(--ml-border);
+
+  --ion-color-primary: #8b5cf6;
+  --ion-color-primary-rgb: 139, 92, 246;
+  --ion-color-primary-contrast: #ffffff;
+  --ion-color-primary-contrast-rgb: 255, 255, 255;
+  --ion-color-primary-shade: #7a51d8;
+  --ion-color-primary-tint: #976df7;
+
+  --ion-color-secondary: #22d3ee;
+  --ion-color-secondary-rgb: 34, 211, 238;
+  --ion-color-secondary-contrast: #062027;
+  --ion-color-secondary-contrast-rgb: 6, 32, 39;
+  --ion-color-secondary-shade: #1ebad1;
+  --ion-color-secondary-tint: #38d7f0;
+
+  --ion-color-tertiary: #ec4899;
+  --ion-color-tertiary-rgb: 236, 72, 153;
+  --ion-color-tertiary-contrast: #ffffff;
+  --ion-color-tertiary-contrast-rgb: 255, 255, 255;
+  --ion-color-tertiary-shade: #d03f87;
+  --ion-color-tertiary-tint: #ee5aa3;
+
+  --ion-color-success: #34d399;
+  --ion-color-warning: #fbbf24;
+  --ion-color-danger: #fb7185;
+  --ion-color-medium: #c9c0dc;
+  --ion-color-light: #29203d;
+  --ion-color-dark: #160b30;
+
+  --ion-font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+}
