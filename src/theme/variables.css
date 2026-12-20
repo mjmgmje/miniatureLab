@@ -1,57 +1,85 @@
 :root,
 :root.ios,
 :root.md {
-  --ml-bg: #160b30;
-  --ml-surface: #29203d;
-  --ml-primary: #8b5cf6;
-  --ml-action: #22d3ee;
-  --ml-accent: #ec4899;
-  --ml-text: #f8f5ff;
-  --ml-text-muted: #c9c0dc;
-  --ml-border: rgba(248, 245, 255, 0.12);
+  --ml-chrome: #362434;
+  --ml-chrome-text: #f8f4fb;
+  --ml-chrome-muted: #d7c8dc;
+  --ml-plus: #8d6aa4;
+  --ml-primary: #8d6aa4;
+  --ml-action: #8d6aa4;
+  --ml-accent: #c084b8;
+
+  --ion-color-primary: #8d6aa4;
+  --ion-color-primary-rgb: 141, 106, 164;
+  --ion-color-primary-contrast: #ffffff;
+  --ion-color-primary-contrast-rgb: 255, 255, 255;
+  --ion-color-primary-shade: #7c5d90;
+  --ion-color-primary-tint: #9879ad;
+
+  --ion-color-secondary: #8d6aa4;
+  --ion-color-secondary-rgb: 141, 106, 164;
+  --ion-color-secondary-contrast: #ffffff;
+  --ion-color-secondary-contrast-rgb: 255, 255, 255;
+  --ion-color-secondary-shade: #7c5d90;
+  --ion-color-secondary-tint: #9879ad;
+
+  --ion-color-tertiary: #c084b8;
+  --ion-color-tertiary-rgb: 192, 132, 184;
+  --ion-color-tertiary-contrast: #1c191c;
+  --ion-color-tertiary-contrast-rgb: 28, 25, 28;
+  --ion-color-tertiary-shade: #a974a2;
+  --ion-color-tertiary-tint: #c690bf;
+
+  --ion-color-success: #52c3b1;
+  --ion-color-warning: #c4a15a;
+  --ion-color-danger: #d36b7a;
+  --ion-toolbar-background: var(--ml-chrome);
+  --ion-toolbar-color: var(--ml-chrome-text);
+  --ion-tab-bar-background: var(--ml-chrome);
+  --ion-tab-bar-color: var(--ml-chrome-muted);
+  --ion-tab-bar-color-selected: var(--ml-chrome-text);
+  --ion-font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+:root,
+:root[data-theme='grafito'] {
+  --ml-bg: #1a191e;
+  --ml-surface: #2b2a30;
+  --ml-search: #333237;
+  --ml-text: #f5f2f6;
+  --ml-text-muted: #b0aab6;
+  --ml-border: rgba(245, 242, 246, 0.08);
+  --ml-chip: rgba(141, 106, 164, 0.28);
 
   --ion-background-color: var(--ml-bg);
-  --ion-background-color-rgb: 22, 11, 48;
+  --ion-background-color-rgb: 26, 25, 30;
   --ion-text-color: var(--ml-text);
-  --ion-text-color-rgb: 248, 245, 255;
-
-  --ion-toolbar-background: var(--ml-surface);
-  --ion-toolbar-color: var(--ml-text);
-  --ion-tab-bar-background: var(--ml-surface);
-  --ion-tab-bar-color: var(--ml-text-muted);
-  --ion-tab-bar-color-selected: var(--ml-action);
-
+  --ion-text-color-rgb: 245, 242, 246;
   --ion-item-background: var(--ml-surface);
   --ion-card-background: var(--ml-surface);
   --ion-border-color: var(--ml-border);
+  --ion-color-medium: #b0aab6;
+  --ion-color-light: #2b2a30;
+  --ion-color-dark: #1a191e;
+}
 
-  --ion-color-primary: #8b5cf6;
-  --ion-color-primary-rgb: 139, 92, 246;
-  --ion-color-primary-contrast: #ffffff;
-  --ion-color-primary-contrast-rgb: 255, 255, 255;
-  --ion-color-primary-shade: #7a51d8;
-  --ion-color-primary-tint: #976df7;
+:root[data-theme='piedra'] {
+  --ml-bg: #f4efe9;
+  --ml-surface: #fcf8f7;
+  --ml-search: #ebe6e3;
+  --ml-text: #1c191c;
+  --ml-text-muted: #6f6872;
+  --ml-border: rgba(28, 25, 28, 0.08);
+  --ml-chip: rgba(141, 106, 164, 0.16);
 
-  --ion-color-secondary: #22d3ee;
-  --ion-color-secondary-rgb: 34, 211, 238;
-  --ion-color-secondary-contrast: #062027;
-  --ion-color-secondary-contrast-rgb: 6, 32, 39;
-  --ion-color-secondary-shade: #1ebad1;
-  --ion-color-secondary-tint: #38d7f0;
-
-  --ion-color-tertiary: #ec4899;
-  --ion-color-tertiary-rgb: 236, 72, 153;
-  --ion-color-tertiary-contrast: #ffffff;
-  --ion-color-tertiary-contrast-rgb: 255, 255, 255;
-  --ion-color-tertiary-shade: #d03f87;
-  --ion-color-tertiary-tint: #ee5aa3;
-
-  --ion-color-success: #34d399;
-  --ion-color-warning: #fbbf24;
-  --ion-color-danger: #fb7185;
-  --ion-color-medium: #c9c0dc;
-  --ion-color-light: #29203d;
-  --ion-color-dark: #160b30;
-
-  --ion-font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  --ion-background-color: var(--ml-bg);
+  --ion-background-color-rgb: 244, 239, 233;
+  --ion-text-color: var(--ml-text);
+  --ion-text-color-rgb: 28, 25, 28;
+  --ion-item-background: var(--ml-surface);
+  --ion-card-background: var(--ml-surface);
+  --ion-border-color: var(--ml-border);
+  --ion-color-medium: #6f6872;
+  --ion-color-light: #fcf8f7;
+  --ion-color-dark: #1c191c;
 }

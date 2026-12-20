@@ -53,6 +53,18 @@
       </ion-segment>
     </section>
 
+    <section class="ml-surface ml-empty">
+      <h2>{{ t('profile.theme') }}</h2>
+      <ion-segment :value="appStore.theme" @ion-change="onThemeChange">
+        <ion-segment-button value="grafito">
+          <ion-label>{{ t('profile.themeGrafito') }}</ion-label>
+        </ion-segment-button>
+        <ion-segment-button value="piedra">
+          <ion-label>{{ t('profile.themePiedra') }}</ion-label>
+        </ion-segment-button>
+      </ion-segment>
+    </section>
+
     <ion-alert
       :is-open="confirmDelete"
       :header="t('profile.deleteAccount')"
@@ -78,6 +90,7 @@ import { useRouter } from 'vue-router';
 
 import AppPage from '@/components/AppPage.vue';
 import EmptyState from '@/components/EmptyState.vue';
+import { isAppTheme } from '@/domain/theme';
 import { isAppLocale } from '@/i18n';
 import { useAppStore } from '@/stores/app';
 import { useAuthStore } from '@/stores/auth';
@@ -139,6 +152,13 @@ function onLocaleChange(event: CustomEvent<{ value?: string | number | null }>):
     if (authStore.isAuthenticated) {
       void authStore.saveProfile(displayName.value, value);
     }
+  }
+}
+
+function onThemeChange(event: CustomEvent<{ value?: string | number | null }>): void {
+  const value = event.detail.value;
+  if (typeof value === 'string' && isAppTheme(value)) {
+    appStore.changeTheme(value);
   }
 }
 </script>

@@ -2,7 +2,7 @@
 
 Aplicación móvil personal para gestionar colecciones de miniaturas y acompañar el proceso de pintura.
 
-Esta rama contiene la **fase 2**: migraciones del modelo revisado, RLS, Storage privado, allowlist de backend e inicio de sesión con Google.
+Esta rama contiene la **fase 4**: colección personal, miniaturas personalizadas y proyectos, sobre el login, RLS y Storage de la fase 2.
 
 ## Requisitos
 
@@ -39,7 +39,7 @@ Copia `.env.example` a `.env`. Las únicas variables públicas del frontend son:
 
 No hay claves privadas en este repositorio. OpenAI no se usa en esta fase.
 
-Para aplicar el esquema, la allowlist, RLS, Storage y las URLs de Google, sigue `docs/phase-2-setup.md`. No pegues claves en el chat.
+Para aplicar el esquema, la allowlist, RLS, Storage y las URLs de Google, sigue `docs/phase-2-setup.md`. Para la colección y los proyectos, aplica también `docs/phase-4-setup.md`. No pegues claves en el chat.
 
 El único email autorizado es `mbellidolama@gmail.com`. La comprobación vive en Postgres: trigger de alta, hook `hook_restrict_signup_by_allowlist` y RLS.
 
@@ -51,7 +51,7 @@ El icono entregado se usa sin rediseño:
 
 - `resources/icon.jpg`: archivo original, 1024×1024, recurso de Capacitor.
 - `resources/icon.png`: el mismo archivo en PNG, para `@capacitor/assets`.
-- `public/icon.jpg`: icono de la interfaz.
+- `public/icon.jpg`: icono de la pantalla de acceso. No aparece como barra fija en el resto de pantallas.
 - `public/favicon.png`, `public/apple-touch-icon.png` y los tamaños del manifiesto: recortes del mismo archivo.
 
 Cuando existan los proyectos nativos:
@@ -72,4 +72,4 @@ npx cap add android
 
 ## Fuera de esta fase
 
-No se ha importado Wahapedia, BSData, warhammer.com ni catálogos de pinturas. No hay datos inventados de miniaturas ni de pinturas. OpenAI no está implementado.
+No se ha importado Wahapedia, BSData, warhammer.com ni catálogos de pinturas. No hay datos inventados de miniaturas ni de pinturas. El catálogo sincronizado sigue vacío; la colección puede usar miniaturas personalizadas. OpenAI no está implementado.

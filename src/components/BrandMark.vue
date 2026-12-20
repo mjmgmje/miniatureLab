@@ -1,6 +1,12 @@
 <template>
   <div class="ml-brand">
-    <img class="ml-brand-mark" src="/icon.jpg" :alt="t('app.name')" width="32" height="32" />
+    <img
+      class="ml-brand-mark"
+      src="/brush.png"
+      alt=""
+      width="28"
+      height="28"
+    >
     <span>{{ t('app.name') }}</span>
   </div>
 </template>

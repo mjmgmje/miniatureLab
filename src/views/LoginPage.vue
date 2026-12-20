@@ -1,17 +1,27 @@
 <template>
   <ion-page>
-    <ion-content :fullscreen="true" class="ion-padding">
+    <ion-header>
+      <div class="ml-header">
+        <div class="ml-header-brand-row">
+          <BrandMark />
+        </div>
+        <div class="ml-header-title-row">
+          <div>
+            <h1>{{ t('auth.loginTitle') }}</h1>
+          </div>
+        </div>
+      </div>
+    </ion-header>
+    <ion-content :fullscreen="true">
       <div class="ml-page ml-stack">
-        <BrandMark />
         <section class="ml-surface ml-empty">
-          <h1>{{ t('auth.loginTitle') }}</h1>
           <p class="ml-muted">{{ t('auth.loginBody') }}</p>
           <p v-if="!authStore.configured" class="ml-note">{{ t('profile.supabaseMissing') }}</p>
           <p v-else-if="authStore.errorMessage" class="ml-note">{{ authStore.errorMessage }}</p>
           <ion-button
             v-if="authStore.configured"
             expand="block"
-            color="secondary"
+            color="primary"
             :disabled="authStore.busy"
             @click="onLogin"
           >
@@ -24,7 +34,7 @@
 </template>
 
 <script setup lang="ts">
-import { IonButton, IonContent, IonPage } from '@ionic/vue';
+import { IonButton, IonContent, IonHeader, IonPage } from '@ionic/vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 

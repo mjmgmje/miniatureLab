@@ -1,7 +1,7 @@
 html,
 body,
 ion-app {
-  background: var(--ml-bg);
+  background: var(--ml-chrome);
   color: var(--ml-text);
 }
 
@@ -11,27 +11,42 @@ ion-content {
   --padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
 }
 
+ion-header {
+  background: var(--ml-chrome);
+}
+
+ion-header .ml-header {
+  box-shadow: none;
+}
+
 ion-header ion-toolbar:first-of-type {
   padding-top: env(safe-area-inset-top, 0px);
 }
 
 ion-toolbar {
-  --background: var(--ml-surface);
-  --color: var(--ml-text);
+  --background: var(--ml-chrome);
+  --color: var(--ml-chrome-text);
+  --border-width: 0;
 }
 
 ion-tab-bar {
-  --background: var(--ml-surface);
-  --color: var(--ml-text-muted);
-  --color-selected: var(--ml-action);
-  padding-bottom: env(safe-area-inset-bottom, 0px);
-  border-top: 1px solid var(--ml-border);
+  --background: var(--ml-chrome);
+  --color: var(--ml-chrome-muted);
+  --color-selected: var(--ml-chrome-text);
+  padding: 6px 8px calc(8px + env(safe-area-inset-bottom, 0px));
+  border-top: 0;
 }
 
 ion-tab-button {
-  --color: var(--ml-text-muted);
-  --color-selected: var(--ml-action);
+  --color: var(--ml-chrome-muted);
+  --color-selected: var(--ml-chrome-text);
+  --background-focused: transparent;
   min-height: 56px;
+  border-radius: 14px;
+}
+
+ion-tab-button.tab-selected {
+  --background: rgba(141, 106, 164, 0.38);
 }
 
 .ml-page {
@@ -51,14 +66,17 @@ ion-tab-button {
 .ml-brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  color: var(--ml-chrome-text);
+  font-weight: 600;
+  letter-spacing: 0.01em;
 }
 
 .ml-brand-mark {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  object-fit: cover;
+  width: 28px;
+  height: 28px;
+  display: block;
+  object-fit: contain;
 }
 
 .ml-empty {
@@ -83,7 +101,7 @@ ion-tab-button {
   align-items: center;
   padding: 4px 10px;
   border-radius: 999px;
-  background: rgba(139, 92, 246, 0.18);
+  background: var(--ml-chip);
   color: var(--ml-text);
   font-size: 0.8rem;
 }
@@ -96,4 +114,275 @@ ion-tab-button {
 .ml-note {
   font-size: 0.9rem;
   line-height: 1.45;
+}
+
+.ml-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ml-toolbar {
+  display: grid;
+  gap: 10px;
+}
+
+.ml-card {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  gap: 12px;
+  padding: 12px;
+  align-items: center;
+  text-decoration: none;
+  color: inherit;
+}
+
+.ml-card-body {
+  display: grid;
+  gap: 4px;
+}
+
+.ml-card h2,
+.ml-card h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.ml-thumb {
+  width: 72px;
+  height: 72px;
+  border-radius: 12px;
+  object-fit: cover;
+  background: var(--ml-chip);
+}
+
+.ml-thumb-fallback {
+  display: grid;
+  place-items: center;
+  color: var(--ml-text-muted);
+  font-size: 0.75rem;
+  text-align: center;
+  padding: 6px;
+}
+
+.ml-form {
+  display: grid;
+  gap: 12px;
+}
+
+.ml-photo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+}
+
+.ml-photo-grid img,
+.ml-cover {
+  width: 100%;
+  border-radius: 12px;
+  object-fit: cover;
+}
+
+.ml-cover {
+  max-height: 220px;
+}
+
+.ml-progress {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--ml-border);
+  overflow: hidden;
+}
+
+.ml-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--ml-plus);
+}
+
+.ml-file {
+  display: grid;
+  gap: 6px;
+}
+
+ion-item {
+  --background: transparent;
+  --color: var(--ml-text);
+}
+
+.ml-header {
+  background: var(--ml-chrome);
+  color: var(--ml-chrome-text);
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 16px;
+}
+
+.ml-header-brand-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+}
+
+.ml-header-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.ml-header h1 {
+  margin: 0;
+  font-size: 1.85rem;
+  line-height: 1.15;
+  font-weight: 700;
+  color: var(--ml-chrome-text);
+}
+
+.ml-header-subtitle {
+  margin: 4px 0 0;
+  color: var(--ml-chrome-muted);
+  font-size: 0.92rem;
+}
+
+.ml-icon-button {
+  width: 42px;
+  height: 42px;
+  border: 0;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: var(--ml-plus);
+  color: #fff;
+  flex: 0 0 auto;
+  text-decoration: none;
+}
+
+.ml-icon-button ion-icon {
+  font-size: 22px;
+}
+
+.ml-back-button {
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  color: var(--ml-chrome-text);
+}
+
+.ml-search-row {
+  display: grid;
+  grid-template-columns: 1fr 46px;
+  gap: 8px;
+  align-items: center;
+}
+
+.ml-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 12px;
+  border-radius: 14px;
+  background: var(--ml-search);
+  color: var(--ml-text-muted);
+}
+
+.ml-search input {
+  flex: 1;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ml-text);
+  font: inherit;
+}
+
+.ml-filter-button {
+  width: 46px;
+  height: 46px;
+  border: 0;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  background: var(--ml-search);
+  color: var(--ml-text);
+}
+
+.ml-filter-button.is-active {
+  background: var(--ml-plus);
+  color: #fff;
+}
+
+.ml-group {
+  display: grid;
+  gap: 8px;
+}
+
+.ml-group-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--ml-text);
+  padding: 4px 2px;
+  font: inherit;
+  font-weight: 650;
+}
+
+.ml-group-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ml-status-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+.ml-status-dot[data-status='painting'] { background: #52c3b1; }
+.ml-status-dot[data-status='primed'] { background: #81a6c1; }
+.ml-status-dot[data-status='assembled'] { background: #8d6aa4; }
+.ml-status-dot[data-status='unassembled'] { background: #88b45b; }
+.ml-status-dot[data-status='finished'] { background: #c4a15a; }
+
+.ml-collection-card {
+  display: grid;
+  grid-template-columns: 56px 1fr auto;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 12px;
+  text-decoration: none;
+  color: inherit;
+}
+
+.ml-collection-card .ml-thumb {
+  width: 56px;
+  height: 56px;
+}
+
+.ml-collection-card h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.ml-collection-card p {
+  margin: 2px 0 0;
+}
+
+.ml-chevron {
+  color: var(--ml-text-muted);
+  font-size: 18px;
+}
+
+.ml-filter-sheet {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
 }

@@ -14,6 +14,11 @@ describe('router', () => {
       expect(paths).toContain(tabPath);
     }
     expect(paths).toContain('/tabs/collection/projects');
+    expect(paths).toContain('/tabs/collection/custom/new');
+    expect(paths).toContain('/tabs/collection/catalog');
+    expect(paths).toContain('/tabs/collection/projects/new');
+    expect(paths).toContain('/tabs/collection/:id');
+    expect(paths).toContain('/tabs/collection/projects/:id');
   });
 
   it('expone login y el callback de OAuth', () => {
