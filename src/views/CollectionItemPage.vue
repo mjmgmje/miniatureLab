@@ -97,37 +97,12 @@
 
       <p v-if="message && tab !== 'miniature'" class="ml-note">{{ message }}</p>
 
-      <section v-if="tab === 'sheet'" class="ml-stack">
-        <EmptyState
-          v-if="!rulesheetUrl && !sheetLink"
-          :show-chip="false"
-          :title="t('item.noRulesheetTitle')"
-          :body="t('item.noRulesheet')"
-        />
-        <template v-else>
-          <div v-if="sheetLink" class="ml-sheet-head">
-            <h2>{{ t('item.sheetSource') }}</h2>
-            <a class="ml-text-button" :href="sheetLink" target="_blank" rel="noreferrer">
-              {{ t('item.openOriginal') }}
-            </a>
-          </div>
-          <img
-            v-if="rulesheetUrl && rulesheetIsImage"
-            class="ml-detail-hero"
-            :src="rulesheetUrl"
-            :alt="t('item.rulesheet')"
-          >
-          <a
-            v-else-if="rulesheetUrl"
-            class="ml-surface ml-form ion-padding"
-            :href="rulesheetUrl"
-            target="_blank"
-            rel="noreferrer"
-          >
-            {{ t('item.openRulesheet') }}
-          </a>
-        </template>
-      </section>
+      <MiniatureSheetPanel
+        v-if="tab === 'sheet'"
+        :sheet="catalogSheet"
+        :custom-rulesheet-url="rulesheetUrl"
+        :custom-rulesheet-is-image="rulesheetIsImage"
+      />
     </template>
 
     <SchemeChoiceModal
@@ -250,6 +225,7 @@ import { useRoute, useRouter } from 'vue-router';
 import AppPage from '@/components/AppPage.vue';
 import EmptyState from '@/components/EmptyState.vue';
 import MiniatureSchemePanel from '@/components/MiniatureSchemePanel.vue';
+import MiniatureSheetPanel from '@/components/MiniatureSheetPanel.vue';
 import SchemeChoiceModal from '@/components/SchemeChoiceModal.vue';
 import SchemeEditModal from '@/components/SchemeEditModal.vue';
 import {
@@ -271,8 +247,10 @@ import {
   type PaintingScheme,
 } from '@/domain/lab';
 import { parseGeneratedSchemeOptions, type GeneratedSchemeOption } from '@/domain/aiScheme';
+import type { CatalogSheet } from '@/domain/catalogSheet';
 import { paintDisplayName, paintHex } from '@/domain/paint';
 import { AiUnavailableError, listAiMessages, requestMiniatureAi, type AiMessage } from '@/services/aiService';
+import { getCatalogSheet } from '@/services/catalogSheetService';
 import {
   listCatalogAssets,
   resolveCatalogImageUrl,
@@ -304,6 +282,7 @@ const imageUrl = ref<string | null>(null);
 const rulesheetUrl = ref<string | null>(null);
 const rulesheetPath = ref('');
 const catalogAssets = ref<CatalogAsset[]>([]);
+const catalogSheet = ref<CatalogSheet | null>(null);
 const status = ref<CollectionStatus>('unassembled');
 const notes = ref('');
 const projectId = ref('');
@@ -339,10 +318,6 @@ const activeScheme = computed(
   () => schemes.value.find((entry) => entry.id === activeSchemeId.value) ?? schemes.value[0] ?? null,
 );
 const rulesheetIsImage = computed(() => isImagePath(rulesheetPath.value) && !isPdfPath(rulesheetPath.value));
-const sheetLink = computed(
-  () => catalogAssets.value.find((asset) => asset.kind === 'external_link' && asset.externalUrl)?.externalUrl
-    ?? null,
-);
 const colorSources = computed<PaintColorSource[]>(() => [
   ...paintsStore.paints.map((paint) => ({
     paintId: paint.paintId,
@@ -454,6 +429,9 @@ async function load(): Promise<void> {
     catalogAssets.value = item.value.catalogMiniatureId
       ? await listCatalogAssets(item.value.catalogMiniatureId)
       : [];
+    catalogSheet.value = item.value.catalogMiniatureId
+      ? await getCatalogSheet(item.value.catalogMiniatureId)
+      : null;
     if (!imageUrl.value) {
       imageUrl.value = await resolveCatalogImageUrl(catalogAssets.value);
     }
