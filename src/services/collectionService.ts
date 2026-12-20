@@ -370,3 +370,42 @@ export async function resolveItemImageUrl(item: CollectionItem): Promise<string 
   }
   return createPrivateSignedUrl(item.customImagePath);
 }
+
+export interface CatalogAsset {
+  id: string;
+  kind: 'reference_image' | 'rulesheet' | 'external_link';
+  storagePath: string | null;
+  externalUrl: string | null;
+}
+
+export async function listCatalogAssets(catalogMiniatureId: string): Promise<CatalogAsset[]> {
+  const supabase = requireClient();
+  const { data, error } = await supabase
+    .from('catalog_assets')
+    .select('id, kind, storage_path, external_url')
+    .eq('catalog_miniature_id', catalogMiniatureId)
+    .eq('is_available', true);
+  if (error) {
+    throw new Error(error.message);
+  }
+  return ((data ?? []) as {
+    id: string;
+    kind: string;
+    storage_path: string | null;
+    external_url: string | null;
+  }[])
+    .filter(
+      (row): row is {
+        id: string;
+        kind: CatalogAsset['kind'];
+        storage_path: string | null;
+        external_url: string | null;
+      } => row.kind === 'reference_image' || row.kind === 'rulesheet' || row.kind === 'external_link',
+    )
+    .map((row) => ({
+      id: row.id,
+      kind: row.kind,
+      storagePath: row.storage_path,
+      externalUrl: row.external_url,
+    }));
+}
