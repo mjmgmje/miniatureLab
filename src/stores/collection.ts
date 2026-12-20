@@ -30,6 +30,7 @@ import {
   updateCollectionItem,
   type CollectionPhoto,
 } from '@/services/collectionService';
+import { useAppStore } from '@/stores/app';
 
 export const useCollectionStore = defineStore('collection', () => {
   const configured = computed(() => isSupabaseConfigured());
@@ -43,9 +44,14 @@ export const useCollectionStore = defineStore('collection', () => {
   const sort = ref<CollectionSort>('updated_at');
   const imageUrls = ref<Record<string, string>>({});
 
-  const visibleItems = computed(() =>
-    sortCollection(filterCollection(items.value, filters.value, games.value), sort.value),
-  );
+  const visibleItems = computed(() => {
+    const locale = useAppStore().locale;
+    return sortCollection(
+      filterCollection(items.value, filters.value, games.value, locale),
+      sort.value,
+      locale,
+    );
+  });
 
   function setError(error: unknown): void {
     errorMessage.value = error instanceof Error ? error.message : 'No se pudo cargar la colección.';

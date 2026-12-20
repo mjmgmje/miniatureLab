@@ -1,9 +1,20 @@
 <template>
   <ion-page>
-    <ion-content :fullscreen="true" class="ion-padding">
+    <ion-header>
+      <div class="ml-header">
+        <div class="ml-header-brand-row">
+          <BrandMark />
+        </div>
+        <div class="ml-header-title-row">
+          <div>
+            <h1>{{ t('auth.callbackTitle') }}</h1>
+          </div>
+        </div>
+      </div>
+    </ion-header>
+    <ion-content :fullscreen="true">
       <div class="ml-page ml-stack">
         <section class="ml-surface ml-empty">
-          <h1>{{ t('auth.callbackTitle') }}</h1>
           <p class="ml-muted">{{ statusText }}</p>
         </section>
       </div>
@@ -12,11 +23,12 @@
 </template>
 
 <script setup lang="ts">
-import { IonContent, IonPage } from '@ionic/vue';
+import { IonContent, IonHeader, IonPage } from '@ionic/vue';
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
+import BrandMark from '@/components/BrandMark.vue';
 import { resolvePostAuthPath } from '@/config/authRedirect';
 import { useAuthStore } from '@/stores/auth';
 

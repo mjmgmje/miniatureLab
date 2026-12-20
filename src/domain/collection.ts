@@ -69,6 +69,7 @@ export interface CollectionFilters {
   game: string | 'all';
   faction: string | 'all';
   project: string | 'all' | 'none';
+  query: string;
 }
 
 export const DEFAULT_COLLECTION_FILTERS: CollectionFilters = {
@@ -76,7 +77,16 @@ export const DEFAULT_COLLECTION_FILTERS: CollectionFilters = {
   game: 'all',
   faction: 'all',
   project: 'all',
+  query: '',
 };
+
+export const COLLECTION_GROUP_ORDER: CollectionStatus[] = [
+  'painting',
+  'primed',
+  'assembled',
+  'unassembled',
+  'finished',
+];
 
 export function isCollectionStatus(value: string): value is CollectionStatus {
   return (COLLECTION_STATUSES as readonly string[]).includes(value);
@@ -164,8 +174,15 @@ export function filterCollection(
   items: CollectionItem[],
   filters: CollectionFilters,
   games: CatalogGameRef[] = [],
+  locale: 'es' | 'en' = 'es',
 ): CollectionItem[] {
+  const query = filters.query.trim().toLocaleLowerCase(locale);
+
   return items.filter((item) => {
+    if (query && !collectionDisplayName(item, locale).toLocaleLowerCase(locale).includes(query)) {
+      return false;
+    }
+
     if (filters.status !== 'all' && item.status !== filters.status) {
       return false;
     }
@@ -216,6 +233,26 @@ export function sortCollection(
     return rightValue.localeCompare(leftValue);
   });
   return copy;
+}
+
+export function groupCollectionByStatus(
+  items: CollectionItem[],
+): { status: CollectionStatus; items: CollectionItem[] }[] {
+  return COLLECTION_GROUP_ORDER
+    .map((status) => ({
+      status,
+      items: items.filter((item) => item.status === status),
+    }))
+    .filter((group) => group.items.length > 0);
+}
+
+export function hasActiveCollectionFilters(filters: CollectionFilters): boolean {
+  return (
+    filters.status !== 'all'
+    || filters.game !== 'all'
+    || filters.faction !== 'all'
+    || filters.project !== 'all'
+  );
 }
 
 export function projectProgress(items: Pick<CollectionItem, 'status'>[]): number {

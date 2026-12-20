@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import {
   collectionDisplayName,
+  DEFAULT_COLLECTION_FILTERS,
   filterCollection,
+  groupCollectionByStatus,
   projectProgress,
   sortCollection,
+  type CollectionFilters,
   type CollectionItem,
 } from '@/domain/collection';
 import { validateCustomMiniature } from '@/domain/customMiniature';
@@ -80,12 +83,25 @@ describe('colección', () => {
     }),
   ];
 
-  it('filtra por estado, juego, facción y proyecto', () => {
-    expect(filterCollection(items, { status: 'finished', game: 'all', faction: 'all', project: 'all' }, games)).toHaveLength(1);
-    expect(filterCollection(items, { status: 'all', game: 'game-aos', faction: 'all', project: 'all' }, games).map((entry) => entry.id)).toEqual(['a', 'c']);
-    expect(filterCollection(items, { status: 'all', game: 'all', faction: 'faction-1', project: 'all' }, games).map((entry) => entry.id)).toEqual(['c']);
-    expect(filterCollection(items, { status: 'all', game: 'all', faction: 'all', project: 'p1' }, games).map((entry) => entry.id)).toEqual(['a']);
-    expect(filterCollection(items, { status: 'all', game: 'all', faction: 'all', project: 'none' }, games).map((entry) => entry.id)).toEqual(['b', 'c']);
+  function filters(partial: Partial<CollectionFilters> = {}): CollectionFilters {
+    return { ...DEFAULT_COLLECTION_FILTERS, ...partial };
+  }
+
+  it('filtra por estado, juego, facción, proyecto y nombre', () => {
+    expect(filterCollection(items, filters({ status: 'finished' }), games)).toHaveLength(1);
+    expect(filterCollection(items, filters({ game: 'game-aos' }), games).map((entry) => entry.id)).toEqual(['a', 'c']);
+    expect(filterCollection(items, filters({ faction: 'faction-1' }), games).map((entry) => entry.id)).toEqual(['c']);
+    expect(filterCollection(items, filters({ project: 'p1' }), games).map((entry) => entry.id)).toEqual(['a']);
+    expect(filterCollection(items, filters({ project: 'none' }), games).map((entry) => entry.id)).toEqual(['b', 'c']);
+    expect(filterCollection(items, filters({ query: 'alf' }), games).map((entry) => entry.id)).toEqual(['b']);
+  });
+
+  it('agrupa las miniaturas visibles por estado', () => {
+    expect(groupCollectionByStatus(items).map((group) => group.status)).toEqual([
+      'painting',
+      'primed',
+      'finished',
+    ]);
   });
 
   it('ordena por nombre, alta y última modificación', () => {

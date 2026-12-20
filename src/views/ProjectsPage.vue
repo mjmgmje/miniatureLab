@@ -1,14 +1,21 @@
 <template>
   <AppPage :title="t('projects.title')" show-back>
+    <template #actions>
+      <router-link
+        v-if="projectsStore.configured"
+        class="ml-icon-button"
+        to="/tabs/collection/projects/new"
+        :aria-label="t('projects.create')"
+      >
+        <ion-icon :icon="addOutline" />
+      </router-link>
+    </template>
     <EmptyState
       v-if="!projectsStore.configured"
       :title="t('projects.emptyTitle')"
       :body="t('projects.supabaseMissing')"
     />
     <template v-else>
-      <ion-button color="secondary" router-link="/tabs/collection/projects/new">
-        {{ t('projects.create') }}
-      </ion-button>
       <p v-if="projectsStore.loading" class="ml-note">{{ t('common.loading') }}</p>
       <p v-if="projectsStore.errorMessage" class="ml-note">{{ projectsStore.errorMessage }}</p>
       <EmptyState
@@ -45,7 +52,8 @@
 </template>
 
 <script setup lang="ts">
-import { IonButton, onIonViewWillEnter } from '@ionic/vue';
+import { IonIcon, onIonViewWillEnter } from '@ionic/vue';
+import { addOutline } from 'ionicons/icons';
 import { useI18n } from 'vue-i18n';
 
 import AppPage from '@/components/AppPage.vue';

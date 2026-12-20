@@ -23,6 +23,8 @@ export default {
     none: 'Ninguno',
     all: 'Todos',
     optional: 'Opcional',
+    back: 'Volver',
+    close: 'Cerrar',
   },
   status: {
     unassembled: 'Pendiente de montar',
@@ -30,6 +32,13 @@ export default {
     primed: 'Imprimada',
     painting: 'En proceso de pintura',
     finished: 'Terminada',
+  },
+  statusGroup: {
+    unassembled: 'Pendientes de montar',
+    assembled: 'Montadas',
+    primed: 'Imprimadas',
+    painting: 'En proceso',
+    finished: 'Terminadas',
   },
   explore: {
     title: 'Explorar',
@@ -43,7 +52,7 @@ export default {
     emptyBody:
       'No hay instancias guardadas. El catálogo sincronizado sigue vacío, así que puedes añadir una miniatura personalizada. No se muestran miniaturas de ejemplo.',
     emptyFilteredTitle: 'Ninguna miniatura coincide con los filtros',
-    emptyFilteredBody: 'Prueba a cambiar el estado, el juego, la facción o el proyecto.',
+    emptyFilteredBody: 'Prueba a cambiar el nombre, el estado, el juego, la facción o el proyecto.',
     supabaseMissing:
       'Supabase no está configurado en este entorno. La colección no se simula ni se rellena con datos de ejemplo.',
     openProjects: 'Ver proyectos',
@@ -65,6 +74,11 @@ export default {
     customBadge: 'Personalizada',
     catalogBadge: 'Catálogo',
     loadError: 'No se pudo cargar la colección.',
+    searchPlaceholder: 'Buscar miniatura...',
+    add: 'Añadir',
+    countOne: '1 miniatura',
+    countMany: '{count} miniaturas',
+    clearFilters: 'Quitar filtros',
   },
   custom: {
     title: 'Miniatura personalizada',
@@ -169,5 +183,8 @@ export default {
     language: 'Idioma',
     spanish: 'Español',
     english: 'English',
+    theme: 'Apariencia',
+    themeGrafito: 'Grafito',
+    themePiedra: 'Piedra clara',
   },
 } as const;

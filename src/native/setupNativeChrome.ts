@@ -9,7 +9,7 @@ export async function setupNativeChrome(): Promise<void> {
 
   await StatusBar.setStyle({ style: Style.Dark });
   if (Capacitor.getPlatform() === 'android') {
-    await StatusBar.setBackgroundColor({ color: '#160B30' });
+    await StatusBar.setBackgroundColor({ color: '#362434' });
   }
 
   await Keyboard.setResizeMode({ mode: KeyboardResize.Ionic });

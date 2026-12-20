@@ -23,12 +23,21 @@ export default {
     none: 'None',
     all: 'All',
     optional: 'Optional',
+    back: 'Back',
+    close: 'Close',
   },
   status: {
     unassembled: 'Unassembled',
     assembled: 'Assembled',
     primed: 'Primed',
     painting: 'Painting in progress',
+    finished: 'Finished',
+  },
+  statusGroup: {
+    unassembled: 'Unassembled',
+    assembled: 'Assembled',
+    primed: 'Primed',
+    painting: 'In progress',
     finished: 'Finished',
   },
   explore: {
@@ -43,7 +52,7 @@ export default {
     emptyBody:
       'There are no saved instances. The synced catalog is still empty, so you can add a custom miniature. Sample miniatures are not shown.',
     emptyFilteredTitle: 'No miniatures match these filters',
-    emptyFilteredBody: 'Try changing the status, game, faction, or project.',
+    emptyFilteredBody: 'Try changing the name, status, game, faction, or project.',
     supabaseMissing:
       'Supabase is not configured in this environment. The collection is not simulated or filled with sample data.',
     openProjects: 'View projects',
@@ -65,6 +74,11 @@ export default {
     customBadge: 'Custom',
     catalogBadge: 'Catalog',
     loadError: 'The collection could not be loaded.',
+    searchPlaceholder: 'Search miniatures...',
+    add: 'Add',
+    countOne: '1 miniature',
+    countMany: '{count} miniatures',
+    clearFilters: 'Clear filters',
   },
   custom: {
     title: 'Custom miniature',
@@ -169,5 +183,8 @@ export default {
     language: 'Language',
     spanish: 'Español',
     english: 'English',
+    theme: 'Appearance',
+    themeGrafito: 'Graphite',
+    themePiedra: 'Light stone',
   },
 } as const;
