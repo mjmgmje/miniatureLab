@@ -10,7 +10,6 @@ import TabsPage from '@/views/TabsPage.vue';
 export const TAB_PATHS = [
   '/tabs/explore',
   '/tabs/collection',
-  '/tabs/lab',
   '/tabs/paints',
   '/tabs/profile',
 ] as const;
@@ -80,8 +79,24 @@ const routes: RouteRecordRaw[] = [
       },
       {
         path: 'lab',
-        name: 'lab',
-        component: () => import('@/views/LabPage.vue'),
+        redirect: '/tabs/collection',
+      },
+      {
+        path: 'lab/new',
+        redirect: (to) => {
+          const miniature = String(to.query.miniature ?? '');
+          return miniature ? `/tabs/collection/${miniature}` : '/tabs/collection';
+        },
+      },
+      {
+        path: 'lab/recipes/:id',
+        name: 'recipe-detail',
+        component: () => import('@/views/RecipeDetailPage.vue'),
+      },
+      {
+        path: 'lab/:id',
+        name: 'scheme-detail',
+        component: () => import('@/views/SchemeDetailPage.vue'),
       },
       {
         path: 'paints',

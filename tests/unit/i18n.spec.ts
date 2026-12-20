@@ -29,8 +29,8 @@ describe('i18n', () => {
   it('traduce las pestañas en español', () => {
     expect(i18n.global.t('tabs.explore')).toBe('Explorar');
     expect(i18n.global.t('tabs.collection')).toBe('Colección');
-    expect(i18n.global.t('tabs.lab')).toBe('Laboratorio');
     expect(i18n.global.t('tabs.paints')).toBe('Pinturas');
     expect(i18n.global.t('tabs.profile')).toBe('Perfil');
+    expect(i18n.global.t('item.tab.scheme')).toBe('Esquema');
   });
 });

@@ -63,6 +63,19 @@ export const usePaintsStore = defineStore('paints', () => {
     }
   }
 
+  async function refreshInventory(): Promise<void> {
+    errorMessage.value = null;
+    if (!configured.value) {
+      paints.value = [];
+      return;
+    }
+    try {
+      paints.value = await listUserPaints();
+    } catch (error) {
+      setError(error);
+    }
+  }
+
   async function loadPaint(id: string): Promise<UserPaint | null> {
     return getUserPaint(id);
   }
@@ -125,6 +138,7 @@ export const usePaintsStore = defineStore('paints', () => {
     catalogFilters,
     visiblePaints,
     refresh,
+    refreshInventory,
     loadPaint,
     addManual,
     addFromCatalog,

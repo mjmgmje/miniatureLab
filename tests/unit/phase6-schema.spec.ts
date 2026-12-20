@@ -1,0 +1,74 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const root = path.resolve(import.meta.dirname, '../..');
+
+describe('laboratorio de fase 6', () => {
+  it('reutiliza las tablas de esquemas y recetas de la fase 2', () => {
+    const schema = readFileSync(
+      path.join(root, 'supabase/migrations/20261220170000_phase2_schema.sql'),
+      'utf8',
+    );
+    expect(schema).toContain('create table public.painting_schemes');
+    expect(schema).toContain('create table public.painting_recipes');
+    expect(schema).toContain('create table public.recipe_zones');
+    expect(schema).toContain('create table public.recipe_steps');
+    expect(schema).toContain('create table public.recipe_step_paints');
+    expect(schema).toContain('create table public.user_step_progress');
+  });
+
+  it('el cliente lee esquemas reales y llama a la IA solo en el servidor', () => {
+    const service = readFileSync(path.join(root, 'src/services/labService.ts'), 'utf8');
+    const store = readFileSync(path.join(root, 'src/stores/lab.ts'), 'utf8');
+    const page = readFileSync(path.join(root, 'src/views/CollectionItemPage.vue'), 'utf8');
+    const panel = readFileSync(path.join(root, 'src/components/MiniatureSchemePanel.vue'), 'utf8');
+    const choice = readFileSync(path.join(root, 'src/components/SchemeChoiceModal.vue'), 'utf8');
+    const editModal = readFileSync(path.join(root, 'src/components/SchemeEditModal.vue'), 'utf8');
+    const ai = readFileSync(path.join(root, 'src/services/aiService.ts'), 'utf8');
+    const edge = readFileSync(path.join(root, 'supabase/functions/miniature-ai/index.ts'), 'utf8');
+    expect(service).toContain("from('painting_schemes')");
+    expect(service).toContain("from('painting_recipes')");
+    expect(service).toContain("from('recipe_steps')");
+    expect(store).toContain('isSupabaseConfigured');
+    expect(page).toContain('item.tab.scheme');
+    expect(ai).toContain("invoke('miniature-ai'");
+    expect(ai).toContain('No se simulan esquemas');
+    expect(ai).toContain('FunctionsHttpError');
+    expect(ai).not.toContain('OPENAI_API_KEY');
+    expect(edge).toContain('OPENAI_API_KEY');
+    expect(edge).toContain('OPENAI_TEXT_MODEL');
+    expect(edge).toContain('gpt-6-luna');
+    expect(edge).not.toContain('gpt-4o-mini');
+    expect(edge).toContain('parts[]');
+    expect(edge).toContain('layers[]');
+    expect(edge).toContain('MiniPart');
+    expect(edge).toContain('kind classic');
+    expect(edge).toContain('alt1');
+    expect(edge).toContain('alt2');
+    expect(choice).toContain('selectScheme');
+    expect(choice).toContain('onTouchEnd');
+    expect(choice).toContain('ml-choice-arrow');
+    expect(choice).toContain('ml-choice-dot');
+    expect(choice).toContain('previewUrl');
+    expect(edge).toContain('OPENAI_IMAGE_MODEL');
+    expect(edge).toContain('images/edits');
+    expect(edge).toContain('nombres exactos del inventario o del catálogo');
+    expect(edge).not.toContain('nombre descriptivo manual');
+    expect(page).toContain('SchemeChoiceModal');
+    expect(ai).toContain("'select'");
+    expect(edge).toContain("action === 'select'");
+    expect(edge).toContain('return json({ options })');
+    expect(panel).toContain('ml-paint-line');
+    expect(panel).toContain("t('item.more')");
+    expect(panel).not.toContain("t('item.edit')");
+    expect(page).toContain("t('item.edit')");
+    expect(page).toContain('SchemeEditModal');
+    expect(editModal).toContain("t('lab.description')");
+    expect(editModal).toContain('schemeSummary');
+    expect(editModal).not.toContain('editAi');
+    expect(page).toContain('onDeleteScheme');
+    expect(service).toContain('preview_path');
+    expect(service).not.toMatch(/openai|generateScheme|fakeRecipe/i);
+  });
+});

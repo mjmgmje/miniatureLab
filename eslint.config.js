@@ -7,7 +7,7 @@ import globals from 'globals';
 export default [
   ...defineConfigWithVueTs(
     {
-      ignores: ['dist/**', 'android/**', 'ios/**', 'coverage/**'],
+      ignores: ['dist/**', 'android/**', 'ios/**', 'coverage/**', 'supabase/functions/**'],
     },
     js.configs.recommended,
     pluginVue.configs['flat/essential'],
