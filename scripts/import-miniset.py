@@ -12,6 +12,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import urllib.robotparser
+from difflib import SequenceMatcher
 from html.parser import HTMLParser
 from pathlib import Path
 import fcntl
@@ -168,35 +169,106 @@ class Supabase:
                 for r in self.pages("catalog_miniatures", {"select": "id,name_en,factions!inner(name_en)", "source_id": "eq."+sources[0]["id"], "status": "eq.active", "kind": "in.(unit,model)", "order": "id.asc"})]
 
 
+# Broader name matching only suggests candidates; it never grants auto-approval.
+PACKAGE_SUFFIX = re.compile(
+    r"\s*[\[(](?:\d+\s*(?:models?|miniatures?|figures?|pcs|pieces)|"
+    r"(?:19|20)\d{2}|(?:old|new|previous|original) (?:version|edition|sculpt))[\])]\s*$",
+    re.I,
+)
+IRREGULAR_PLURALS = {
+    "men": "man", "women": "woman", "wolves": "wolf", "elves": "elf",
+    "dwarves": "dwarf", "knives": "knife", "heroes": "hero",
+    "zombies": "zombie", "skies": "sky",
+}
+
+
+def singular(word):
+    if word in IRREGULAR_PLURALS:
+        return IRREGULAR_PLURALS[word]
+    if len(word) > 4 and word.endswith("ies"):
+        return word[:-3] + "y"
+    if len(word) > 4 and word.endswith(("ches", "shes", "sses", "xes", "zzes")):
+        return word[:-2]
+    if len(word) > 3 and word.endswith("s") and not word.endswith(("ss", "us", "is", "os")):
+        return word[:-1]
+    return word
+
+
+def review_tokens(value, faction):
+    # Only remove narrowly defined packaging/edition metadata and faction prefixes.
+    previous = None
+    while previous != value:
+        previous = value
+        value = PACKAGE_SUFFIX.sub("", value)
+    words = normalized(value.replace("&", " and ")).split()
+    prefixes = [("warhammer", "age", "of", "sigmar"), tuple(faction.split("-"))]
+    previous = None
+    while words != previous:
+        previous = words[:]
+        for prefix in prefixes:
+            if prefix and len(words) > len(prefix) and tuple(words[:len(prefix)]) == prefix:
+                words = words[len(prefix):]
+        if len(words) > 1 and words[0] == "the":
+            words = words[1:]
+    return tuple(singular(word) for word in words)
+
+
+def review_match(a, b):
+    if not a or not b:
+        return None
+    if a == b:
+        return (0.98, "normalized_variant")
+    if "".join(a) == "".join(b):
+        return (0.96, "compound_or_spacing")
+    if sorted(a) == sorted(b):
+        return (0.94, "word_order")
+    left, right = set(a), set(b)
+    shared = left & right
+    # Retain short connective words in the identity but do not match on them alone.
+    meaningful = shared - {"a", "an", "the", "of", "and", "with", "on", "in", "for", "to"}
+    overlap = len(shared) / max(len(left), len(right))
+    if meaningful and (overlap >= 0.60 or (
+        (left <= right or right <= left)
+        and (len(meaningful) >= 2 or (len(meaningful) == 1
+             and len(next(iter(meaningful))) >= 7 and min(len(left), len(right)) == 1))
+    )):
+        return (min(0.92, 0.65 + overlap * 0.27), "shared_name")
+    a_text, b_text = " ".join(a), " ".join(b)
+    if min(len(a_text), len(b_text)) >= 8:
+        similarity = SequenceMatcher(None, a_text, b_text, autojunk=False).ratio()
+        if similarity >= 0.90 and (meaningful or len(a) == len(b) == 1):
+            return (min(0.89, similarity * 0.92), "similar_spelling")
+    return None
+
+
 def candidates(rows, products):
     by_name = {}
-    for p in products.values():
-        by_name.setdefault((p["faction"], normalized(p["name"])), []).append(p)
     by_faction = {}
     for p in products.values():
-        by_faction.setdefault(p["faction"], []).append(p)
+        faction = p["faction"]
+        by_name.setdefault((faction, normalized(p["name"])), []).append(p)
+        by_faction.setdefault(faction, []).append((p, review_tokens(p["name"], faction)))
     report = []
     for row in rows:
         faction = slug(row["faction_name"])
         found = by_name.get((faction, unit_name(row["name_en"])), [])
         # Deduplicate by actual product; distinct editions stay ambiguous.
-        found = list({p["product_id"]: p for p in found}.values())
+        found = sorted({p["product_id"]: p for p in found}.values(), key=lambda p: p["product_id"])
         status = "exact" if len(found)==1 else "ambiguous" if found else "missing"
         if not found:
-            # Related names are review-only. Never assume a kit or a variant is the same sculpt.
-            n = unit_name(row["name_en"])
-            def words(value):
-                return {w[:-1] if len(w)>3 and w.endswith("s") and not w.endswith("ss") else w for w in value.split()}
-            a = words(n)
-            scored = []
-            for p in by_faction.get(faction, []):
-                title = normalized(p["name"])
-                b = words(title)
-                overlap = len(a & b) / max(len(a), len(b), 1)
-                if overlap >= 0.60 and a & b:
-                    scored.append((overlap, p))
-            found = [p for _,p in sorted(scored, key=lambda x:(-x[0],x[1]["product_id"]))[:5]]
-            if found: status = "review"
+            a = review_tokens(row["name_en"], faction)
+            scored = {}
+            for p, b in by_faction.get(faction, []):
+                match = review_match(a, b)
+                if match is None:
+                    continue
+                score, reason = match
+                old = scored.get(p["product_id"])
+                if old is None or score > old[0]:
+                    scored[p["product_id"]] = (score, {**p, "match_score": round(score, 3), "match_reason": reason})
+            found = [p for _, p in sorted(scored.values(), key=lambda x: (-x[0], x[1]["product_id"]))[:5]]
+            if found:
+                status = "review"
         report.append({"id": row.get("id", row.get("external_id")), "name": row["name_en"],
             "faction": row["faction_name"], "status": status, "candidates": found})
     return report
