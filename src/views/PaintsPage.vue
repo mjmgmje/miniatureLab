@@ -125,28 +125,31 @@
       </ion-select>
     </FilterSheetModal>
 
-    <ion-action-sheet
-      :is-open="addOpen"
-      :header="t('paints.add')"
-      :buttons="addButtons"
-      @did-dismiss="addOpen = false"
+    <ChoiceSheet
+      :open="addOpen"
+      :title="t('paints.addTitle')"
+      :options="addOptions"
+      @close="addOpen = false"
+      @select="onAddSelect"
     />
   </AppPage>
 </template>
 
 <script setup lang="ts">
 import {
-  IonActionSheet,
   IonIcon,
   IonSelect,
   IonSelectOption,
   onIonViewWillEnter,
+  onIonViewWillLeave,
 } from '@ionic/vue';
 import {
   addOutline,
+  brushOutline,
   chevronDownOutline,
   chevronForwardOutline,
   chevronUpOutline,
+  colorPaletteOutline,
   layersOutline,
 } from 'ionicons/icons';
 import { computed, reactive, ref } from 'vue';
@@ -154,6 +157,7 @@ import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
 import AppPage from '@/components/AppPage.vue';
+import ChoiceSheet, { type ChoiceSheetOption } from '@/components/ChoiceSheet.vue';
 import EmptyState from '@/components/EmptyState.vue';
 import FilterSheetModal from '@/components/FilterSheetModal.vue';
 import LoadFade from '@/components/LoadFade.vue';
@@ -194,27 +198,40 @@ const countLabel = computed(() => {
   return count === 1 ? t('paints.countOne') : t('paints.countMany', { count });
 });
 
-const addButtons = computed(() => [
+const addOptions = computed<ChoiceSheetOption[]>(() => [
   {
-    text: t('paints.addManual'),
-    handler: () => {
-      void router.push('/tabs/paints/new');
-    },
+    id: 'catalog',
+    title: t('paints.catalogChoice'),
+    description: t('paints.catalogChoiceHint'),
+    icon: colorPaletteOutline,
+    tone: 'teal',
   },
   {
-    text: t('paints.addFromCatalog'),
-    handler: () => {
-      void router.push('/tabs/paints/catalog');
-    },
-  },
-  {
-    text: t('common.cancel'),
-    role: 'cancel' as const,
+    id: 'manual',
+    title: t('paints.createManually'),
+    description: t('paints.createManuallyHint'),
+    icon: brushOutline,
+    tone: 'purple',
   },
 ]);
 
+function onAddSelect(id: string): void {
+  addOpen.value = false;
+  if (id === 'catalog') {
+    void router.push('/tabs/paints/catalog');
+    return;
+  }
+  if (id === 'manual') {
+    void router.push('/tabs/paints/new');
+  }
+}
+
 onIonViewWillEnter(() => {
   void paintsStore.refresh();
+});
+
+onIonViewWillLeave(() => {
+  addOpen.value = false;
 });
 
 function subtitleFor(paint: UserPaint): string {

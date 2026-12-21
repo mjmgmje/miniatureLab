@@ -3,30 +3,55 @@
     <ion-header>
       <ion-toolbar>
         <ion-buttons slot="start">
-          <ion-button :aria-label="t('common.close')" @click="$emit('close')">
-            <ion-icon slot="icon-only" :icon="closeOutline" />
+          <ion-button :aria-label="t('common.back')" @click="$emit('close')">
+            <ion-icon slot="icon-only" :icon="arrowBackOutline" />
           </ion-button>
         </ion-buttons>
         <ion-title>{{ title || t('item.editScheme') }}</ion-title>
+        <ion-buttons slot="end">
+          <ion-icon class="ml-scheme-editor-brush" :icon="brushOutline" aria-hidden="true" />
+        </ion-buttons>
       </ion-toolbar>
     </ion-header>
     <ion-content>
       <div class="ml-scheme-editor">
-        <label class="ml-scheme-editor-label">{{ t('scheme.schemeName') }}</label>
-        <ion-input
-          class="ml-scheme-editor-input"
-          :value="schemeName"
-          @ion-input="$emit('update:schemeName', String($event.detail.value ?? ''))"
-        />
-        <label class="ml-scheme-editor-label">{{ t('scheme.description') }}</label>
-        <ion-textarea
-          class="ml-scheme-editor-input"
-          :auto-grow="true"
-          :value="schemeSummary"
-          @ion-input="$emit('update:schemeSummary', String($event.detail.value ?? ''))"
-        />
+        <section class="ml-surface ml-scheme-name-card">
+          <label class="ml-scheme-name-label">
+            <ion-icon :icon="colorPaletteOutline" aria-hidden="true" />
+            <span>{{ t('scheme.schemeName') }}</span>
+          </label>
+          <input
+            class="ml-scheme-name-input"
+            type="text"
+            :value="schemeName"
+            @input="$emit('update:schemeName', ($event.target as HTMLInputElement).value)"
+          >
+        </section>
 
-        <h3 class="ml-scheme-section-title">{{ t('item.paintZones') }}</h3>
+        <section class="ml-scheme-description">
+          <button
+            class="ml-scheme-description-toggle"
+            type="button"
+            :aria-expanded="descriptionOpen"
+            @click="descriptionOpen = !descriptionOpen"
+          >
+            <ion-icon :icon="documentTextOutline" aria-hidden="true" />
+            <span>{{ schemeSummary.trim() ? t('scheme.description') : t('scheme.addDescription') }}</span>
+            <ion-icon :icon="descriptionOpen ? chevronUpOutline : chevronDownOutline" />
+          </button>
+          <textarea
+            v-if="descriptionOpen"
+            class="ml-scheme-description-input"
+            rows="3"
+            :value="schemeSummary"
+            @input="$emit('update:schemeSummary', ($event.target as HTMLTextAreaElement).value)"
+          />
+        </section>
+
+        <div class="ml-scheme-zones-head">
+          <h3 class="ml-scheme-section-title">{{ t('item.paintZones') }}</h3>
+          <span class="ml-muted">{{ zoneCountLabel }}</span>
+        </div>
 
         <section
           v-for="part in recipe?.zones ?? []"
@@ -40,14 +65,6 @@
               :aria-expanded="openParts[part.id] === true"
               @click="togglePart(part.id)"
             >
-              <span class="ml-zone-swatches">
-                <span
-                  v-for="hex in zonePaletteHexes(part)"
-                  :key="`${part.id}-${hex}`"
-                  class="ml-zone-swatch"
-                  :style="swatchStyle(hex)"
-                />
-              </span>
               <span class="ml-zone-copy">
                 <strong>{{ part.name }}</strong>
                 <span>{{ t('item.layers', { count: part.steps.length }) }}</span>
@@ -151,59 +168,33 @@
               </button>
             </article>
 
-            <div v-if="addingLayerZoneId === part.id" class="ml-inline-add">
-              <ion-input
-                :label="t('scheme.stepName')"
-                label-placement="stacked"
-                :value="layerName"
-                @ion-input="layerName = String($event.detail.value ?? '')"
-              />
-              <button class="ml-btn-secondary" type="button" :disabled="busy" @click="emitAddLayer(part.id)">
-                {{ t('scheme.addStep') }}
-              </button>
-            </div>
             <button
               class="ml-inline-action"
               type="button"
               :disabled="busy"
-              @click="toggleAddLayer(part.id)"
+              @click="openLayerSheet(part.id)"
             >
               + {{ t('scheme.addStep') }}
             </button>
           </div>
         </section>
 
-        <div v-if="addingZone" class="ml-inline-add">
-          <ion-input
-            :label="t('scheme.zoneName')"
-            label-placement="stacked"
-            :value="zoneName"
-            @ion-input="$emit('update:zoneName', String($event.detail.value ?? ''))"
-          />
-          <button class="ml-btn-secondary" type="button" :disabled="busy" @click="emitAddZone">
-            {{ t('scheme.addZoneShort') }}
-          </button>
-        </div>
         <button
-          v-else
-          class="ml-add-dashed"
+          class="ml-add-outline"
           type="button"
           :disabled="busy"
-          @click="addingZone = true"
+          @click="openZoneSheet"
         >
           + {{ t('scheme.addZoneShort') }}
         </button>
 
-        <p v-if="message" class="ml-note">{{ message }}</p>
+        <p v-if="message && !nameSheetOpen" class="ml-note">{{ message }}</p>
       </div>
     </ion-content>
     <ion-footer>
       <div class="ml-scheme-editor-footer">
-        <button class="ml-btn-secondary" type="button" :disabled="busy" @click="$emit('close')">
-          {{ t('common.cancel') }}
-        </button>
         <button class="ml-btn-primary" type="button" :disabled="busy" @click="$emit('saveScheme')">
-          {{ t('scheme.saveChanges') }}
+          {{ t('scheme.saveScheme') }}
         </button>
       </div>
     </ion-footer>
@@ -267,13 +258,22 @@
         </button>
       </div>
     </div>
-    <ion-alert
-      :is-open="renameOpen"
-      :header="t('scheme.rename')"
-      :inputs="renameInputs"
-      :buttons="renameButtons"
-      @did-dismiss="renameOpen = false"
+
+    <NameSheet
+      :open="nameSheetOpen"
+      :title="nameSheetTitle"
+      :label="nameSheetLabel"
+      :placeholder="nameSheetPlaceholder"
+      :confirm-label="nameSheetConfirm"
+      :model-value="nameSheetValue"
+      :suggestions="nameSheetSuggestions"
+      :busy="busy"
+      :error="nameSheetOpen ? message : null"
+      @close="closeNameSheet"
+      @confirm="confirmNameSheet"
+      @update:model-value="nameSheetValue = $event"
     />
+
     <ion-alert
       :is-open="confirmDeleteOpen"
       :header="t('common.delete')"
@@ -292,19 +292,21 @@ import {
   IonFooter,
   IonHeader,
   IonIcon,
-  IonInput,
   IonModal,
-  IonTextarea,
   IonTitle,
   IonToolbar,
 } from '@ionic/vue';
 import {
+  arrowBackOutline,
   arrowDownOutline,
   arrowUpOutline,
+  brushOutline,
   chevronDownOutline,
   chevronUpOutline,
   closeOutline,
+  colorPaletteOutline,
   createOutline,
+  documentTextOutline,
   ellipsisVerticalOutline,
   reorderThreeOutline,
   trashOutline,
@@ -312,10 +314,13 @@ import {
 import { computed, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import NameSheet from '@/components/NameSheet.vue';
 import SchemePaintPicker from '@/components/SchemePaintPicker.vue';
 import { buildPaintChoices, type PaintChoice } from '@/domain/paintChoices';
-import { zonePaletteHexes, type PaintingRecipe, type RecipeStep } from '@/domain/scheme';
+import type { PaintingRecipe, RecipeStep } from '@/domain/scheme';
 import type { CatalogPaint, UserPaint } from '@/domain/paint';
+
+type NameSheetKind = 'zone' | 'step' | 'rename-zone' | 'rename-step' | '';
 
 const props = defineProps<{
   open: boolean;
@@ -347,35 +352,108 @@ const emit = defineEmits<{
   'update:schemeName': [value: string];
   'update:schemeSummary': [value: string];
   'update:zoneName': [value: string];
+  clearMessage: [];
 }>();
 
 const { t } = useI18n();
 const openParts = reactive<Record<string, boolean>>({});
-const addingZone = ref(false);
-const addingLayerZoneId = ref('');
+const descriptionOpen = ref(false);
 const addingPaintLayerId = ref('');
-const layerName = ref('');
 const paintQuery = ref('');
 const editorMenuKind = ref<'zone' | 'step' | ''>('');
 const activeZoneId = ref('');
 const activeLayerId = ref('');
-const renameOpen = ref(false);
-const renameKind = ref<'zone' | 'step'>('zone');
-const renameValue = ref('');
 const confirmDeleteOpen = ref(false);
 const deleteKind = ref<'zone' | 'step'>('zone');
 const dragKind = ref<'zone' | 'step' | ''>('');
 const dragId = ref('');
+const nameSheetKind = ref<NameSheetKind>('');
+const nameSheetValue = ref('');
+const pendingLayerZoneId = ref('');
+const pendingLayerCount = ref(0);
+const pendingRenameName = ref('');
+
+const nameSheetOpen = computed(() => nameSheetKind.value !== '');
+
+const zoneCountLabel = computed(() => {
+  const count = props.recipe?.zones.length ?? 0;
+  return count === 1 ? t('scheme.zoneCountOne') : t('scheme.zoneCount', { count });
+});
+
+const zoneSuggestions = computed(() => [
+  t('scheme.zoneSuggestionHorns'),
+  t('scheme.zoneSuggestionWeapons'),
+  t('scheme.zoneSuggestionBase'),
+  t('scheme.zoneSuggestionHair'),
+]);
+
+const stepSuggestions = computed(() => [
+  t('scheme.stepSuggestionBase'),
+  t('scheme.stepSuggestionShade'),
+  t('scheme.stepSuggestionLight'),
+  t('scheme.stepSuggestionWash'),
+]);
+
+const nameSheetTitle = computed(() => {
+  if (nameSheetKind.value === 'zone') {
+    return t('scheme.newZone');
+  }
+  if (nameSheetKind.value === 'step') {
+    return t('scheme.newStep');
+  }
+  if (nameSheetKind.value === 'rename-zone') {
+    return t('scheme.renameZone');
+  }
+  return t('scheme.renameStep');
+});
+
+const nameSheetLabel = computed(() =>
+  nameSheetKind.value === 'step' || nameSheetKind.value === 'rename-step'
+    ? t('scheme.stepName')
+    : t('scheme.zoneName'),
+);
+
+const nameSheetPlaceholder = computed(() =>
+  nameSheetKind.value === 'step' || nameSheetKind.value === 'rename-step'
+    ? t('scheme.stepPlaceholder')
+    : t('scheme.zonePlaceholder'),
+);
+
+const nameSheetConfirm = computed(() => {
+  if (nameSheetKind.value === 'zone') {
+    return t('scheme.createZone');
+  }
+  if (nameSheetKind.value === 'step') {
+    return t('scheme.createStep');
+  }
+  return t('common.save');
+});
+
+const nameSheetSuggestions = computed(() => {
+  if (nameSheetKind.value === 'zone') {
+    return zoneSuggestions.value;
+  }
+  if (nameSheetKind.value === 'step') {
+    return stepSuggestions.value;
+  }
+  return [];
+});
 
 watch(
   () => props.open,
   (open) => {
     if (!open) {
-      addingZone.value = false;
-      addingLayerZoneId.value = '';
       addingPaintLayerId.value = '';
       paintQuery.value = '';
+      descriptionOpen.value = false;
       closeEditorMenu();
+      closeNameSheet();
+      return;
+    }
+    descriptionOpen.value = Boolean(props.schemeSummary.trim());
+    const firstZone = props.recipe?.zones[0];
+    if (firstZone) {
+      openParts[firstZone.id] = true;
     }
   },
 );
@@ -384,9 +462,44 @@ watch(
   () => props.recipe?.zones.map((zone) => zone.id).join(',') ?? '',
   () => {
     const zones = props.recipe?.zones ?? [];
-    const onlyZone = zones[0];
-    if (zones.length === 1 && onlyZone) {
-      openParts[onlyZone.id] = true;
+    const firstZone = zones[0];
+    if (props.open && firstZone && openParts[firstZone.id] !== false) {
+      openParts[firstZone.id] = true;
+    }
+  },
+);
+
+watch(
+  () => props.zoneName,
+  (value) => {
+    if (nameSheetKind.value === 'zone' && !value && nameSheetValue.value) {
+      closeNameSheet();
+    }
+  },
+);
+
+watch(
+  () => props.recipe,
+  (recipe) => {
+    if (nameSheetKind.value === 'step') {
+      const zone = recipe?.zones.find((entry) => entry.id === pendingLayerZoneId.value);
+      if (zone && zone.steps.length > pendingLayerCount.value) {
+        closeNameSheet();
+      }
+      return;
+    }
+    if (nameSheetKind.value === 'rename-zone') {
+      const zone = recipe?.zones.find((entry) => entry.id === activeZoneId.value);
+      if (zone && zone.name === pendingRenameName.value) {
+        closeNameSheet();
+      }
+      return;
+    }
+    if (nameSheetKind.value === 'rename-step') {
+      const layer = recipe?.zones.flatMap((zone) => zone.steps).find((step) => step.id === activeLayerId.value);
+      if (layer && layer.name === pendingRenameName.value) {
+        closeNameSheet();
+      }
     }
   },
 );
@@ -433,33 +546,6 @@ const paintChoices = computed(() =>
   }),
 );
 
-const renameInputs = computed(() => [
-  {
-    name: 'name',
-    type: 'text' as const,
-    value: renameValue.value,
-  },
-]);
-
-const renameButtons = computed(() => [
-  { text: t('common.cancel'), role: 'cancel' },
-  {
-    text: t('common.save'),
-    handler: (value: { name?: string }) => {
-      const name = String(value.name ?? '').trim();
-      if (!name) {
-        return false;
-      }
-      if (renameKind.value === 'zone') {
-        emit('renameZone', activeZoneId.value, name);
-      } else {
-        emit('renameStep', activeLayerId.value, name);
-      }
-      return true;
-    },
-  },
-]);
-
 const confirmDeleteMessage = computed(() =>
   deleteKind.value === 'zone' ? t('scheme.deleteZoneConfirm') : t('scheme.deleteStepConfirm'),
 );
@@ -492,20 +578,62 @@ function parseParts(raw: string): number | null {
   return Number.isFinite(value) && value > 0 ? value : 1;
 }
 
-function emitAddZone(): void {
-  emit('addZone');
-  addingZone.value = false;
+function openZoneSheet(): void {
+  emit('clearMessage');
+  nameSheetKind.value = 'zone';
+  nameSheetValue.value = '';
+  emit('update:zoneName', '');
 }
 
-function toggleAddLayer(zoneId: string): void {
-  addingLayerZoneId.value = addingLayerZoneId.value === zoneId ? '' : zoneId;
-  layerName.value = '';
+function openLayerSheet(zoneId: string): void {
+  emit('clearMessage');
+  pendingLayerZoneId.value = zoneId;
+  pendingLayerCount.value = props.recipe?.zones.find((zone) => zone.id === zoneId)?.steps.length ?? 0;
+  nameSheetKind.value = 'step';
+  nameSheetValue.value = '';
 }
 
-function emitAddLayer(zoneId: string): void {
-  emit('addStep', zoneId, layerName.value);
-  layerName.value = '';
-  addingLayerZoneId.value = '';
+function closeNameSheet(): void {
+  nameSheetKind.value = '';
+  nameSheetValue.value = '';
+  pendingLayerZoneId.value = '';
+  pendingLayerCount.value = 0;
+  pendingRenameName.value = '';
+}
+
+function confirmNameSheet(): void {
+  const name = nameSheetValue.value.trim();
+  if (nameSheetKind.value === 'zone') {
+    emit('update:zoneName', name);
+    emit('addZone');
+    return;
+  }
+  if (nameSheetKind.value === 'step') {
+    emit('addStep', pendingLayerZoneId.value, name);
+    return;
+  }
+  if (!name) {
+    return;
+  }
+  if (nameSheetKind.value === 'rename-zone') {
+    const current = props.recipe?.zones.find((zone) => zone.id === activeZoneId.value)?.name;
+    if (current === name) {
+      closeNameSheet();
+      return;
+    }
+    pendingRenameName.value = name;
+    emit('renameZone', activeZoneId.value, name);
+    return;
+  }
+  if (nameSheetKind.value === 'rename-step') {
+    const current = props.recipe?.zones.flatMap((zone) => zone.steps).find((step) => step.id === activeLayerId.value)?.name;
+    if (current === name) {
+      closeNameSheet();
+      return;
+    }
+    pendingRenameName.value = name;
+    emit('renameStep', activeLayerId.value, name);
+  }
 }
 
 function toggleAddPaint(layerId: string): void {
@@ -564,14 +692,15 @@ function onMenuMove(delta: number): void {
 }
 
 function startRename(kind: 'zone' | 'step'): void {
-  renameKind.value = kind;
+  emit('clearMessage');
   if (kind === 'zone') {
-    renameValue.value = props.recipe?.zones.find((zone) => zone.id === activeZoneId.value)?.name ?? '';
-  } else {
-    const layer = props.recipe?.zones.flatMap((zone) => zone.steps).find((step) => step.id === activeLayerId.value);
-    renameValue.value = layer?.name ?? '';
+    nameSheetValue.value = props.recipe?.zones.find((zone) => zone.id === activeZoneId.value)?.name ?? '';
+    nameSheetKind.value = 'rename-zone';
+    return;
   }
-  renameOpen.value = true;
+  const layer = props.recipe?.zones.flatMap((zone) => zone.steps).find((step) => step.id === activeLayerId.value);
+  nameSheetValue.value = layer?.name ?? '';
+  nameSheetKind.value = 'rename-step';
 }
 
 function startDelete(kind: 'zone' | 'step'): void {

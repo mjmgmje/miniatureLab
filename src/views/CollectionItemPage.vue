@@ -121,6 +121,7 @@
       @update:scheme-name="schemeName = $event"
       @update:scheme-summary="schemeSummary = $event"
       @update:zone-name="zoneName = $event"
+      @clear-message="clearMessage"
     />
 
     <AiConsultModal
@@ -373,6 +374,7 @@ const {
   onSelectGenerated,
   openConsult,
   onConsult,
+  clearMessage,
 } = useMiniatureSchemes({
   item,
   pageTitle,

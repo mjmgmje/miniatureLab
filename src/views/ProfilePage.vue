@@ -62,29 +62,18 @@
       </button>
     </template>
 
-    <ion-modal :is-open="nameOpen" @did-dismiss="nameOpen = false">
-      <ion-header>
-        <ion-toolbar>
-          <ion-title>{{ t('profile.displayName') }}</ion-title>
-          <ion-buttons slot="end">
-            <button class="ml-modal-close" type="button" @click="nameOpen = false">
-              {{ t('common.close') }}
-            </button>
-          </ion-buttons>
-        </ion-toolbar>
-      </ion-header>
-      <ion-content>
-        <div class="ml-filter-sheet">
-          <label class="ml-paint-field">
-            <span>{{ t('profile.displayName') }}</span>
-            <input v-model="displayName" type="text">
-          </label>
-          <button class="ml-btn-primary" type="button" :disabled="authStore.busy" @click="onSaveProfile">
-            {{ t('profile.saveProfile') }}
-          </button>
-        </div>
-      </ion-content>
-    </ion-modal>
+    <NameSheet
+      :open="nameOpen"
+      :title="t('profile.displayName')"
+      :label="t('profile.displayName')"
+      :confirm-label="t('profile.saveProfile')"
+      :model-value="displayName"
+      :busy="authStore.busy"
+      :error="authStore.errorMessage"
+      @close="nameOpen = false"
+      @confirm="onSaveProfile"
+      @update:model-value="displayName = $event"
+    />
 
     <ion-action-sheet
       :is-open="appearanceOpen"
@@ -113,13 +102,7 @@
 import {
   IonActionSheet,
   IonAlert,
-  IonButtons,
-  IonContent,
-  IonHeader,
   IonIcon,
-  IonModal,
-  IonTitle,
-  IonToolbar,
 } from '@ionic/vue';
 import {
   chevronForwardOutline,
@@ -135,6 +118,7 @@ import { useRouter } from 'vue-router';
 
 import AppPage from '@/components/AppPage.vue';
 import EmptyState from '@/components/EmptyState.vue';
+import NameSheet from '@/components/NameSheet.vue';
 import { googleAccountName, profileDisplayName, profileInitials } from '@/domain/profileDisplay';
 import { isAppLocale } from '@/i18n';
 import { exportOwnData } from '@/services/exportService';
@@ -219,9 +203,13 @@ const deleteButtons = computed(() => [
 
 async function onSaveProfile(): Promise<void> {
   message.value = null;
-  await authStore.saveProfile(displayName.value, appStore.locale);
-  nameOpen.value = false;
-  message.value = t('profile.saved');
+  try {
+    await authStore.saveProfile(displayName.value, appStore.locale);
+    nameOpen.value = false;
+    message.value = t('profile.saved');
+  } catch {
+    // The sheet stays open and shows the auth error.
+  }
 }
 
 async function onLogout(): Promise<void> {

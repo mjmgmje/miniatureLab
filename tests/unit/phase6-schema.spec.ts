@@ -26,6 +26,7 @@ describe('esquemas de pintura', () => {
     const panel = readFileSync(path.join(root, 'src/components/MiniatureSchemePanel.vue'), 'utf8');
     const choice = readFileSync(path.join(root, 'src/components/SchemeChoiceModal.vue'), 'utf8');
     const editModal = readFileSync(path.join(root, 'src/components/SchemeEditModal.vue'), 'utf8');
+    const nameSheet = readFileSync(path.join(root, 'src/components/NameSheet.vue'), 'utf8');
     const ai = readFileSync(path.join(root, 'src/services/aiService.ts'), 'utf8');
     const edge = readFileSync(path.join(root, 'supabase/functions/miniature-ai/index.ts'), 'utf8');
     expect(service).toContain("from('painting_schemes')");
@@ -55,6 +56,9 @@ describe('esquemas de pintura', () => {
     expect(edge).toContain('OPENAI_IMAGE_MODEL');
     expect(edge).toContain('images/edits');
     expect(edge).toContain('nombres exactos del inventario o del catálogo');
+    expect(edge).toContain('alt1 y alt2 priorizan las pinturas del inventario');
+    expect(edge).toContain('catalog-reference');
+    expect(edge).toContain('Edita la foto adjunta');
     expect(edge).not.toContain('nombre descriptivo manual');
     expect(page).toContain('SchemeChoiceModal');
     expect(ai).toContain("'select'");
@@ -67,7 +71,14 @@ describe('esquemas de pintura', () => {
     expect(page).toContain('SchemeEditModal');
     expect(editModal).toContain("t('scheme.description')");
     expect(editModal).toContain('schemeSummary');
+    expect(editModal).toContain('NameSheet');
+    expect(editModal).toContain("t('scheme.saveScheme')");
     expect(editModal).not.toContain('editAi');
+    expect(nameSheet).toContain('ml-name-sheet');
+    expect(nameSheet).toContain('suggestions');
+    expect(nameSheet).toContain('Teleport');
+    const profile = readFileSync(path.join(root, 'src/views/ProfilePage.vue'), 'utf8');
+    expect(profile).toContain('NameSheet');
     expect(schemes).toContain('onDeleteScheme');
     expect(service).toContain('preview_path');
     expect(service).not.toMatch(/openai|generateScheme|fakeRecipe/i);
