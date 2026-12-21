@@ -80,6 +80,29 @@ class ImportTests(unittest.TestCase):
                 self.assertIsNone(m.review_match(m.review_tokens(left, FACTION),
                                                  m.review_tokens(right, FACTION)))
 
+    def test_mollog_mob_is_review_not_exact(self):
+        rows = [{"id": "mollog", "name_en": "Mollog", "faction_name": "Gloomspite Gitz"}]
+        products = {
+            "mob": {"product_id": "gw-99120209058", "name": "Gloomspite Gitz: Mollog's Mob", "faction": FACTION},
+            "other-faction": {"product_id": "gw-other", "name": "Mollog", "faction": "skaven"},
+        }
+        result = m.candidates(rows, products)[0]
+        self.assertEqual(result["status"], "review")
+        self.assertEqual([p["product_id"] for p in result["candidates"]], ["gw-99120209058"])
+        self.assertEqual(result["candidates"][0]["match_reason"], "contained_name")
+
+    def test_short_contained_name_is_whole_token_and_not_generic(self):
+        for left, right, expected in [
+            ("Bolg", "Bolg's warband", True),
+            ("Mollog", "Mollog's Mighty Mob", True),
+            ("Mollog", "Mollogaz Mob", False),
+            ("Lord", "Lord of Khorne", False),
+            ("Guard", "Royal Guard of the Realm", False),
+        ]:
+            with self.subTest(left=left, right=right):
+                result = m.review_match(m.review_tokens(left, FACTION), m.review_tokens(right, FACTION))
+                self.assertEqual(result is not None, expected)
+
     def test_exact_unchanged_with_variant(self):
         row = {"id": "one", "name_en": "Dankhold Troggoth", "faction_name": "Gloomspite Gitz"}
         products = {"a": {"name": "Dankhold Troggoth", "product_id": "gw-123", "faction": FACTION},
