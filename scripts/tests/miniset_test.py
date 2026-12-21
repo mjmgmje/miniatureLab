@@ -103,6 +103,47 @@ class ImportTests(unittest.TestCase):
                 result = m.review_match(m.review_tokens(left, FACTION), m.review_tokens(right, FACTION))
                 self.assertEqual(result is not None, expected)
 
+    def test_review_requires_explicit_selection_and_persists_it(self):
+        import json
+        def row(id_, status="review"):
+            return {"id": id_, "name": id_, "faction": "Gloomspite Gitz", "status": status,
+                    "candidates": [{"product_id": pid, "name": pid,
+                                    "page_url": m.BASE + "/sets/" + pid,
+                                    "image_url": m.BASE + "/files/set/" + pid + "-0.jpg"}
+                                   for pid in ("gw-001", "gw-002")]}
+        class FakeImporter:
+            existing = {"existing"}
+            def __init__(self): self.calls = []
+            def apply(self, report, approvals):
+                self.calls.append(approvals)
+        with tempfile.TemporaryDirectory() as d:
+            path = pathlib.Path(d) / "review-approved.json"
+            importer = FakeImporter()
+            report = [row("one"), row("two"), row("three"), row("existing"), row("exact", "exact")]
+            with patch("builtins.input", side_effect=["9", "2", "", "q"]):
+                m.apply_review(importer, report, path)
+            self.assertEqual(importer.calls, [{"one": "gw-002"}])
+            self.assertEqual(json.loads(path.read_text()), {"one": "gw-002"})
+            resumed = FakeImporter()
+            with patch("builtins.input", side_effect=["q"]):
+                m.apply_review(resumed, report, path)
+            self.assertEqual(resumed.calls, [{"one": "gw-002"}])
+
+    def test_review_persists_choice_before_failed_import(self):
+        import json
+        row = {"id": "mollog", "name": "Mollog", "faction": "Gloomspite Gitz",
+               "status": "review", "candidates": [{"product_id": "gw-001", "name": "Mollog's Mob",
+                   "page_url": m.BASE + "/sets/gw-001", "image_url": m.BASE + "/files/set/gw-001-0.jpg"}]}
+        class FailedImporter:
+            existing = set()
+            def apply(self, report, approvals):
+                raise RuntimeError("offline")
+        with tempfile.TemporaryDirectory() as d:
+            path = pathlib.Path(d) / "review-approved.json"
+            with patch("builtins.input", return_value="1"), self.assertRaisesRegex(RuntimeError, "offline"):
+                m.apply_review(FailedImporter(), [row], path)
+            self.assertEqual(json.loads(path.read_text()), {"mollog": "gw-001"})
+
     def test_exact_unchanged_with_variant(self):
         row = {"id": "one", "name_en": "Dankhold Troggoth", "faction_name": "Gloomspite Gitz"}
         products = {"a": {"name": "Dankhold Troggoth", "product_id": "gw-123", "faction": FACTION},
