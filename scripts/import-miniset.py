@@ -309,6 +309,26 @@ def crawl(state, path, factions, max_pages):
         print(f"{count}: {faction} — {len(parser.products)} products, {len(state['products'])} indexed", flush=True)
 
 
+def image_to_webp(data, kind, url):
+    from PIL import Image, UnidentifiedImageError
+    # Some image servers use a generic binary MIME or non-standard JPEG alias.
+    # Never accept HTML, an access-denied page, or unrecognised image data.
+    accepted = {"image/jpeg", "image/jpg", "image/pjpeg", "image/png", "image/webp",
+                "application/octet-stream", "binary/octet-stream"}
+    if kind not in accepted:
+        raise RuntimeError(f"Unexpected image type: {kind}; URL: {url}")
+    try:
+        with Image.open(io.BytesIO(data), formats=["JPEG", "PNG", "WEBP"]) as im:
+            if im.width * im.height > 30_000_000:
+                raise RuntimeError(f"Image exceeds pixel limit; URL: {url}")
+            im.thumbnail((768, 768))
+            buf = io.BytesIO()
+            im.convert("RGB").save(buf, "WEBP", quality=83)
+            return buf.getvalue()
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as e:
+        raise RuntimeError(f"Invalid or unsupported image data ({kind}); URL: {url}") from e
+
+
 def apply(db, state, report, approvals, rights_note):
     # Approval is explicit: the operator must confirm source access and rights.
     if not rights_note.strip():
@@ -344,14 +364,10 @@ def apply(db, state, report, approvals, rights_note):
             except urllib.error.HTTPError as e:
                 if e.code not in (400, 404):
                     raise
+                print(f"Downloading approved reference: {row['name']} — {image_url}", flush=True)
                 data, kind = source.get(image_url)
-                if kind not in ("image/jpeg", "image/png", "image/webp"):
-                    raise RuntimeError("Unexpected image type")
-                with Image.open(io.BytesIO(data)) as im:
-                    im.thumbnail((768, 768))
-                    buf = io.BytesIO()
-                    im.convert("RGB").save(buf, "WEBP", quality=83)
-                db.request("/storage/v1/object/" + BUCKET + "/" + path, "POST", buf.getvalue(), "image/webp", {"x-upsert": "false"})
+                image = image_to_webp(data, kind, image_url)
+                db.request("/storage/v1/object/" + BUCKET + "/" + path, "POST", image, "image/webp", {"x-upsert": "false"})
             uploaded.add(path)
         # Recheck on server and preserve preexisting references; RPC is service-only.
         db.request("/rest/v1/rpc/add_miniset_reference", "POST", {
