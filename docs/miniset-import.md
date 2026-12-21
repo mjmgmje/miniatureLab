@@ -33,3 +33,20 @@ caffeinate -i .miniset-import/venv/bin/python scripts/import-miniset.py \
   --apply-exact --rights-note "Referencia real del permiso que cubre todas las imágenes"
 ```
 No usar un texto genérico como sustituto del permiso. Esta variante requiere que termine el índice completo de las facciones seleccionadas, no importa coincidencias ambiguas y al reejecutarse omite referencias ya guardadas.
+
+## Mejorar coincidencias sin repetir el rastreo
+
+Tras actualizar el script, calcula un informe a partir del checkpoint existente:
+
+```sh
+python3 scripts/import-miniset.py --report-only
+```
+
+Nunca se consulta Miniset en este modo. Las coincidencias exactas y ambiguas mantienen
+su criterio anterior. El estado `review` incorpora además variantes de singular/plural,
+prefijos de facción, anotaciones de cantidad o edición, palabras unidas/separadas,
+orden de palabras, nombres parcialmente compartidos y pequeñas diferencias ortográficas.
+Se limita a la misma facción y muestra hasta cinco productos distintos, ordenados por
+`match_score` (heurístico, no probabilidad) y con `match_reason` explicativo. Todas
+estas variantes siguen requiriendo aprobación manual: `--apply-exact` no las importa.
+No reutilizar el informe como prueba de identidad visual o derechos de uso.
