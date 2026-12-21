@@ -306,6 +306,16 @@ def review_match(a, b):
              and len(next(iter(meaningful))) >= 7 and min(len(left), len(right)) == 1))
     )):
         return (min(0.92, 0.65 + overlap * 0.27), "shared_name")
+    # Short character/unit names can be embedded in a longer product title
+    # (e.g. Mollog -> Mollog's Mob). Do not require 60% overlap for these.
+    # Whole tokens only, never raw substrings or a generic role in isolation.
+    short, long = sorted((a, b), key=len)
+    generic = {"boss", "hero", "lord", "king", "queen", "mage", "guard", "knight",
+               "warrior", "champion", "captain", "model", "miniature", "unit",
+               "mob", "band", "warband", "army", "set", "pack", "goblin", "troop"}
+    if (len(short) == 1 and len(long) > 1 and len(short[0]) >= 4
+            and short[0] in meaningful and short[0] not in generic):
+        return (0.80, "contained_name")
     a_text, b_text = " ".join(a), " ".join(b)
     if min(len(a_text), len(b_text)) >= 8:
         similarity = SequenceMatcher(None, a_text, b_text, autojunk=False).ratio()
