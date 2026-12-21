@@ -86,3 +86,10 @@ Reiniciar el script no elimina la pausa. No borres ese fichero ni cambies el
 directorio de estado para evitar el límite; reanuda únicamente cuando la
 fuente permita ese acceso. Los informes offline y las imágenes locales
 autorizadas siguen estando disponibles sin contactar Miniset.
+
+Los nombres breves de personajes o unidades (mínimo cuatro caracteres) también
+pueden coincidir como palabra completa dentro de un título de producto más
+largo, por ejemplo `Mollog` frente a `Gloomspite Gitz: Mollog's Mob`. Se excluyen
+términos genéricos aislados y se mantiene el filtro de facción. Estas sugerencias
+son `review` (motivo `contained_name`), nunca aprobación automática: una fotografía
+de un conjunto puede no representar exactamente la miniatura individual.
