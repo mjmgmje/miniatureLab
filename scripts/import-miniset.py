@@ -5,6 +5,10 @@ import io
 import json
 import os
 import re
+import ssl
+import http.client
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 import sys
 import time
 import unicodedata
@@ -99,30 +103,90 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-class Source:
-    last = 0.0
+def temporary_connection_error(error):
+    reason = error.reason if isinstance(error, urllib.error.URLError) else error
+    # Certificate verification, protocol negotiation failures and HTTP errors are not retried.
+    return isinstance(reason, (ssl.SSLEOFError, TimeoutError, ConnectionResetError,
+                               http.client.RemoteDisconnected, http.client.IncompleteRead))
 
-    def __init__(self):
+
+def retry_after_until(value, now, minimum=10):
+    if value:
+        try:
+            if value.strip().isascii() and value.strip().isdigit():
+                return max(now + minimum, now + int(value.strip()))
+            date = parsedate_to_datetime(value)
+            if date.tzinfo is None:
+                date = date.replace(tzinfo=timezone.utc)
+            return max(now + minimum, date.timestamp())
+        except (ValueError, TypeError, OverflowError):
+            pass
+    return now + 12 * 60 * 60
+
+
+def check_cooldown(path):
+    if path is not None and path.exists():
+        saved = json.loads(path.read_text())
+        if saved["until"] > time.time():
+            until = datetime.fromtimestamp(saved["until"], timezone.utc).astimezone().isoformat()
+            raise RuntimeError(f"Miniset rate limit: do not contact before {until}; "
+                               "retry only if automated access is permitted")
+
+
+class Source:
+    last = None  # monotonic timestamp when the preceding request finished
+
+    def __init__(self, min_delay=10, cooldown_path=None):
         self.opener = urllib.request.build_opener(NoRedirect())
-        self.delay = 10
-        raw, _ = self.get(BASE + "/robots.txt", check_robots=False)
+        self.min_delay = max(10, min_delay)
+        self.delay = self.min_delay
+        self.cooldown_path = cooldown_path
+        raw, kind = self.get(BASE + "/robots.txt", check_robots=False)
+        if kind != "text/plain":
+            raise RuntimeError(f"Unexpected robots.txt response: {kind}")
         self.robots = urllib.robotparser.RobotFileParser()
         self.robots.parse(raw.decode("utf-8").splitlines())
-        self.delay = max(10, self.robots.crawl_delay(UA) or 0, self.robots.crawl_delay("*") or 0)
+        rates = [self.robots.request_rate(agent) for agent in (UA, "*")]
+        self.delay = max(self.min_delay, self.robots.crawl_delay(UA) or 0,
+                         self.robots.crawl_delay("*") or 0,
+                         *(rate.seconds / rate.requests for rate in rates if rate and rate.requests > 0))
 
     def get(self, url, check_robots=True):
         if urllib.parse.urlsplit(url).netloc != "miniset.net":
             raise ValueError("Unexpected source host")
         if check_robots and not self.robots.can_fetch(UA, url):
-            raise RuntimeError("robots.txt disallows requested URL")
-        time.sleep(max(0, Source.last + self.delay - time.monotonic()))
-        Source.last = time.monotonic()
-        request = urllib.request.Request(url, headers={"User-Agent": UA})
-        with self.opener.open(request, timeout=30) as response:
-            data = response.read(LIMIT + 1)
-            if len(data) > LIMIT:
-                raise RuntimeError("Source response exceeds size limit")
-            return data, response.headers.get_content_type()
+            raise RuntimeError("robots.txt disallows requested URL: " + url)
+        for attempt in range(3):
+            check_cooldown(self.cooldown_path)
+            if Source.last is not None:
+                time.sleep(max(0, Source.last + self.delay - time.monotonic()))
+            print(f"{datetime.now().astimezone().isoformat(timespec='seconds')} Miniset GET {url}", flush=True)
+            request = urllib.request.Request(url, headers={"User-Agent": UA})
+            try:
+                with self.opener.open(request, timeout=30) as response:
+                    data = response.read(LIMIT + 1)
+                    if len(data) > LIMIT:
+                        raise RuntimeError("Source response exceeds size limit")
+                    return data, response.headers.get_content_type()
+            except urllib.error.HTTPError as error:
+                if error.code == 429:
+                    header = error.headers.get("Retry-After") if error.headers else None
+                    until = retry_after_until(header, time.time(), self.min_delay)
+                    if self.cooldown_path is not None:
+                        atomic(self.cooldown_path, {"until": until, "url": url, "retry_after": header})
+                    deadline = datetime.fromtimestamp(until, timezone.utc).astimezone().isoformat()
+                    raise RuntimeError(f"Miniset HTTP 429 at {url}; Retry-After: {header or 'not supplied'}; "
+                                       f"stopping until at least {deadline}") from error
+                print(f"Miniset HTTP {error.code}: {url}", file=sys.stderr, flush=True)
+                raise
+            except (OSError, http.client.HTTPException) as error:
+                if attempt == 2 or not temporary_connection_error(error):
+                    raise RuntimeError(f"Miniset request failed at {url}: {error}") from error
+                print(f"Temporary connection error at {url}: {error}; "
+                      f"retry {attempt + 1}/2 in {30 * (2 ** attempt)}s", file=sys.stderr, flush=True)
+            finally:
+                Source.last = time.monotonic()
+            time.sleep(30 * (2 ** attempt))
 
 
 def atomic(path, value):
@@ -145,9 +209,18 @@ class Supabase:
         h.update(headers or {})
         if body is not None and not isinstance(body, bytes):
             body = json.dumps(body).encode()
-        with self.opener.open(urllib.request.Request(self.url + path, data=body, method=method, headers=h), timeout=30) as r:
-            data = r.read()
-            return json.loads(data) if data else None
+        for attempt in range(3):
+            try:
+                with self.opener.open(urllib.request.Request(self.url + path, data=body, method=method, headers=h), timeout=30) as r:
+                    data = r.read()
+                    return json.loads(data) if data else None
+            except urllib.error.HTTPError:
+                raise
+            except (OSError, http.client.HTTPException) as error:
+                if method != "GET" or attempt == 2 or not temporary_connection_error(error):
+                    raise RuntimeError(f"Supabase {method} {path.split('?')[0]} failed: {error}") from error
+                print(f"Temporary Supabase GET error at {path.split('?')[0]}; retry {attempt + 1}/2", file=sys.stderr, flush=True)
+                time.sleep(30 * (2 ** attempt))
 
     def table(self, name, params):
         return self.request("/rest/v1/" + name + "?" + urllib.parse.urlencode(params))
@@ -274,7 +347,7 @@ def candidates(rows, products):
     return report
 
 
-def crawl(state, path, factions, max_pages, on_progress=None):
+def crawl(state, path, factions, max_pages, on_progress=None, source_factory=None):
     source = None
     for f in factions:
         state["pending"].setdefault(f, [BASE + ROOT + "/" + f])
@@ -293,7 +366,7 @@ def crawl(state, path, factions, max_pages, on_progress=None):
                 on_progress()
             continue
         if source is None:
-            source = Source()
+            source = (source_factory or Source)()
         page, content_type = source.get(url)
         if content_type != "text/html":
             raise RuntimeError("Unexpected listing type; checkpoint preserved")
@@ -343,7 +416,7 @@ def completed_parents(state, parents):
 
 
 class ImageImporter:
-    def __init__(self, db, rights_note, results_path, image_dir=None):
+    def __init__(self, db, rights_note, results_path, image_dir=None, source_factory=None):
         if not rights_note.strip():
             raise RuntimeError("Supply documented image rights / permission with --rights-note")
         from PIL import Image
@@ -359,6 +432,7 @@ class ImageImporter:
             "is_available": "eq.true", "order": "id.asc"})}
         self.results = {}
         self.source = None
+        self.source_factory = source_factory
         self.uploaded = set()
 
     def record(self, row, product, status, detail=None):
@@ -387,7 +461,7 @@ class ImageImporter:
                 raise RuntimeError("Local image exceeds size limit: " + str(files[0]))
             return image_to_webp(data, "application/octet-stream", str(files[0]))
         if self.source is None:
-            self.source = Source()
+            self.source = (self.source_factory or Source)()
         try:
             data, kind = self.source.get(image_url)
         except urllib.error.HTTPError as e:
@@ -447,6 +521,7 @@ def main():
     parser.add_argument("--state-dir", default=".miniset-import")
     parser.add_argument("--catalog-json", help="Local dry-run source (no Supabase)")
     parser.add_argument("--faction", action="append", help="Limit to named faction(s)")
+    parser.add_argument("--delay", type=int, default=10, help="Minimum seconds after each Miniset response (at least 10; robots.txt may require more)")
     parser.add_argument("--max-pages", type=int, default=0, help="Stop after N listing pages (0 = all)")
     parser.add_argument("--refresh", action="store_true", help="Start a fresh index for selected factions")
     parser.add_argument("--report-only", action="store_true", help="Match existing checkpoint without contacting Miniset")
@@ -455,6 +530,8 @@ def main():
     parser.add_argument("--image-dir", type=Path, help="Use authorized local image files named by Miniset product ID; requires --apply-approved")
     parser.add_argument("--rights-note", default="", help="Document permitted usage for approved images")
     args = parser.parse_args()
+    if args.delay < 10:
+        parser.error("--delay must be >= 10")
     if args.max_pages < 0:
         parser.error("--max-pages must be >= 0")
     if args.apply_approved and args.apply_exact:
@@ -487,9 +564,16 @@ def main():
             state["visited"] = [url for url in state["visited"] if not any(url == BASE+ROOT+"/"+f or url.startswith(BASE+ROOT+"/"+f+"/") for f in factions)]
             state["products"] = {k:v for k,v in state["products"].items() if v["faction"] not in parents}
             atomic(path, state)
+        source = None
+        def get_source():
+            nonlocal source
+            if source is None:
+                source = Source(args.delay, directory / "miniset-cooldown.json")
+            return source
+
         importer = None
         if args.apply_approved or args.apply_exact:
-            importer = ImageImporter(db, args.rights_note, directory / "image-results.json", args.image_dir)
+            importer = ImageImporter(db, args.rights_note, directory / "image-results.json", args.image_dir, get_source)
 
         def write_report():
             report = candidates(rows, state["products"])
@@ -515,7 +599,7 @@ def main():
                 # Recover completed factions from old checkpoints before any further listing requests.
                 apply_completed()
                 if not args.report_only:
-                    crawl(state, path, factions, args.max_pages, on_progress=apply_completed)
+                    crawl(state, path, factions, args.max_pages, on_progress=apply_completed, source_factory=get_source)
         finally:
             report = write_report()
             print({s: sum(r["status"] == s for r in report)
