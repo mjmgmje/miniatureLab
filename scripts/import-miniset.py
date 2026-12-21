@@ -526,6 +526,51 @@ class ImageImporter:
 
 
 
+def apply_review(importer, report, approvals_path):
+    """Review candidates interactively; never auto-select a suggested image."""
+    approvals = json.loads(approvals_path.read_text()) if approvals_path.exists() else {}
+    if not isinstance(approvals, dict):
+        raise RuntimeError("Review approvals must be a UUID -> product ID mapping")
+    pending = [row for row in report if row["status"] == "review"
+               and row["id"] not in importer.existing]
+    print(f"Review: {len(pending)} miniatures without an existing reference", flush=True)
+    for position, row in enumerate(pending, 1):
+        print(f"\n[{position}/{len(pending)}] {row['name']} — {row['faction']}", flush=True)
+        choices = row["candidates"]
+        old = approvals.get(row["id"])
+        if old is not None and any(p["product_id"] == old for p in choices):
+            print(f"Resuming previous explicitly approved product: {old}", flush=True)
+            importer.apply([row], {row["id"]: old})
+            continue
+        if old is not None:
+            print("Previous approval no longer matches an available candidate; review again.", flush=True)
+        for number, candidate in enumerate(choices, 1):
+            evidence = candidate.get("match_reason", "")
+            score = candidate.get("match_score")
+            label = f"{evidence}, score {score:.2f}" if isinstance(score, (int, float)) else evidence
+            print(f"  {number}. {candidate['name']} ({candidate['product_id']}) [{label}]")
+            print(f"     {candidate['page_url']}")
+            print(f"     {candidate['image_url']}", flush=True)
+        while True:
+            try:
+                answer = input("Approve one candidate [1-5], Enter/s = skip, q = quit: ").strip().lower()
+            except (EOFError, KeyboardInterrupt):
+                print("\nReview stopped; confirmed choices preserved.", flush=True)
+                return
+            if answer == "q":
+                return
+            if answer in ("", "s"):
+                break
+            if answer.isascii() and answer.isdigit() and len(answer) <= 2 and 1 <= int(answer) <= len(choices):
+                selected = choices[int(answer) - 1]["product_id"]
+                # Persist the operator's choice before any image/network operation.
+                approvals[row["id"]] = selected
+                atomic(approvals_path, approvals)
+                importer.apply([row], {row["id"]: selected})
+                break
+            print("Invalid selection; no image approved.", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--state-dir", default=".miniset-import")
@@ -536,21 +581,23 @@ def main():
     parser.add_argument("--refresh", action="store_true", help="Start a fresh index for selected factions")
     parser.add_argument("--report-only", action="store_true", help="Match existing checkpoint without contacting Miniset")
     parser.add_argument("--apply-approved", help="JSON object of catalogue UUID to approved Miniset product ID; skip crawl")
+    parser.add_argument("--apply-review", action="store_true", help="Interactively approve review candidates and import selected images; skip crawl")
     parser.add_argument("--apply-exact", action="store_true", help="Apply unambiguous exact matches after explicit rights verification for all selected images")
-    parser.add_argument("--image-dir", type=Path, help="Use authorized local image files named by Miniset product ID; requires --apply-approved")
+    parser.add_argument("--image-dir", type=Path, help="Use authorized local image files named by Miniset product ID; requires --apply-approved or --apply-review")
     parser.add_argument("--rights-note", default="", help="Document permitted usage for approved images")
     args = parser.parse_args()
     if args.delay < 10:
         parser.error("--delay must be >= 10")
     if args.max_pages < 0:
         parser.error("--max-pages must be >= 0")
-    if args.apply_approved and args.apply_exact:
+    applying = bool(args.apply_approved or args.apply_exact or args.apply_review)
+    if sum(map(bool, (args.apply_approved, args.apply_exact, args.apply_review))) > 1:
         parser.error("Choose one approval mode")
-    if args.image_dir is not None and (not args.apply_approved or not args.image_dir.is_dir()):
-        parser.error("--image-dir requires --apply-approved and an existing directory")
-    if args.catalog_json and (args.apply_approved or args.apply_exact):
+    if args.image_dir is not None and (not (args.apply_approved or args.apply_review) or not args.image_dir.is_dir()):
+        parser.error("--image-dir requires --apply-approved or --apply-review and an existing directory")
+    if args.catalog_json and applying:
         parser.error("Cannot apply a local dry run")
-    if (args.apply_approved or args.apply_exact) and not args.rights_note.strip():
+    if applying and not args.rights_note.strip():
         parser.error("You must verify reuse rights before applying and document them in --rights-note")
     directory = Path(args.state_dir)
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -567,7 +614,7 @@ def main():
         parents = {slug(r["faction_name"]) for r in rows}
         factions = sorted(parents | {k for k,v in CATEGORY_PARENT.items() if v in parents})
         if args.refresh:
-            if args.report_only or args.apply_approved:
+            if args.report_only or args.apply_approved or args.apply_review:
                 parser.error("--refresh requires crawling")
             for f in factions:
                 state["pending"].pop(f, None)
@@ -582,7 +629,7 @@ def main():
             return source
 
         importer = None
-        if args.apply_approved or args.apply_exact:
+        if applying:
             importer = ImageImporter(db, args.rights_note, directory / "image-results.json", args.image_dir, get_source)
 
         def write_report():
@@ -599,7 +646,9 @@ def main():
                 importer.apply(report, approvals)
 
         try:
-            if args.apply_approved:
+            if args.apply_review:
+                apply_review(importer, write_report(), directory / "review-approved.json")
+            elif args.apply_approved:
                 report = write_report()
                 approvals = json.loads(Path(args.apply_approved).read_text())
                 if not isinstance(approvals, dict):
