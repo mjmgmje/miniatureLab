@@ -86,3 +86,28 @@ Reiniciar el script no elimina la pausa. No borres ese fichero ni cambies el
 directorio de estado para evitar el límite; reanuda únicamente cuando la
 fuente permita ese acceso. Los informes offline y las imágenes locales
 autorizadas siguen estando disponibles sin contactar Miniset.
+
+Los nombres breves de personajes o unidades (mínimo cuatro caracteres) también
+pueden coincidir como palabra completa dentro de un título de producto más
+largo, por ejemplo `Mollog` frente a `Gloomspite Gitz: Mollog's Mob`. Se excluyen
+términos genéricos aislados y se mantiene el filtro de facción. Estas sugerencias
+son `review` (motivo `contained_name`), nunca aprobación automática: una fotografía
+de un conjunto puede no representar exactamente la miniatura individual.
+
+### Revisar e importar coincidencias dudosas de forma interactiva
+
+```sh
+caffeinate -i .miniset-import/venv312/bin/python scripts/import-miniset.py \
+  --apply-review --delay 20 --rights-note "Referencia real del permiso de reutilización"
+```
+
+No rastrea listados nuevos. Muestra las miniaturas en `review` que aún no
+tienen imagen y sus candidatos con nombre, código y URL de página e imagen.
+Escribe el número de la imagen comprobada para aprobarla (no hay selección
+por defecto), Enter o `s` para saltarla y `q` para salir. La elección se guarda
+en `.miniset-import/review-approved.json` antes de intentar descargar e importar
+la imagen. Al reanudar, valida las aprobaciones anteriores; las imágenes ya
+guardadas se omiten. Las no seleccionadas siguen en revisión. El límite de
+peticiones y las restricciones del servidor siguen aplicándose; si existen
+archivos autorizados locales, `--image-dir` evita peticiones a Miniset.
+Puedes limitar la lista a una facción con `--faction`.
