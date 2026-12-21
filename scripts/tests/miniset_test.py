@@ -1,4 +1,5 @@
 import importlib.util
+import io
 import pathlib
 import tempfile
 import unittest
@@ -85,6 +86,23 @@ class ImportTests(unittest.TestCase):
                     "b": {"name": "Dankhold Troggoths", "product_id": "gw-456", "faction": FACTION}}
         self.assertEqual(m.candidates([row], products)[0]["status"], "exact")
         self.assertEqual(len(m.candidates([row], products)[0]["candidates"]), 1)
+
+    @unittest.skipUnless(importlib.util.find_spec("PIL"), "Pillow required for image tests")
+    def test_generic_mime_valid_image(self):
+        from PIL import Image
+        data = io.BytesIO()
+        Image.new("RGB", (1000, 100), "red").save(data, "JPEG")
+        for mime in ("image/jpeg", "image/jpg", "application/octet-stream"):
+            result = m.image_to_webp(data.getvalue(), mime, URL)
+            with Image.open(io.BytesIO(result)) as image:
+                self.assertEqual(image.format, "WEBP")
+                self.assertEqual(image.size, (768, 77))
+
+    @unittest.skipUnless(importlib.util.find_spec("PIL"), "Pillow required for image tests")
+    def test_reject_html_and_invalid_binary(self):
+        for mime in ("text/html", "application/octet-stream", "image/jpeg"):
+            with self.subTest(mime=mime), self.assertRaisesRegex(RuntimeError, mime):
+                m.image_to_webp(b"<html>Access denied</html>", mime, URL)
 
     def test_resume(self):
         class Fake:
