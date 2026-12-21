@@ -202,6 +202,99 @@ class ImportTests(unittest.TestCase):
         with self.assertRaises(urllib.error.HTTPError):
             importer.read_image("gw-1", "403")
 
+    def test_miniset_waits_after_each_response_including_robots_and_images(self):
+        from email.message import Message
+        class Clock:
+            now = 0.0
+            def sleep(self, seconds):
+                self.now += seconds
+            def monotonic(self):
+                return self.now
+        clock = Clock()
+        starts = []
+        class Response:
+            def __init__(self, address):
+                self.address = address
+                self.headers = Message()
+                self.headers["Content-Type"] = "text/plain" if address.endswith("robots.txt") else "image/jpeg"
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                clock.now += 2  # the transfer itself takes two seconds
+            def read(self, *args):
+                return b"User-agent: *\nAllow: /\n"
+        class Opener:
+            def open(self, request, timeout):
+                starts.append(clock.now)
+                return Response(request.full_url)
+        with patch.object(m.Source, "last", None), patch.object(m.time, "sleep", clock.sleep), \
+             patch.object(m.time, "monotonic", clock.monotonic), \
+             patch.object(m.urllib.request, "build_opener", return_value=Opener()):
+            source = m.Source(10)
+            source.get(URL)
+            source.get(m.BASE + "/files/set/gw-123-0.jpg")
+            # A second instance must not reset the shared delay.
+            m.Source(10)
+        self.assertEqual(starts, [0, 12, 24, 36])
+
+    def test_robots_delay_is_not_reduced(self):
+        from email.message import Message
+        class Response:
+            headers = Message()
+            headers["Content-Type"] = "text/plain"
+            def __enter__(self): return self
+            def __exit__(self, *args): pass
+            def read(self, *args): return b"User-agent: *\nCrawl-delay: 45\nRequest-rate: 1/60\n"
+        class Opener:
+            def open(self, *args, **kwargs): return Response()
+        with patch.object(m.Source, "last", None), patch.object(m.urllib.request, "build_opener", return_value=Opener()):
+            self.assertEqual(m.Source(10).delay, 60)
+
+    def test_429_persists_cooldown_without_retry(self):
+        import json
+        import urllib.error
+        from email.message import Message
+        headers = Message()
+        headers["Retry-After"] = "120"
+        with tempfile.TemporaryDirectory() as d:
+            path = pathlib.Path(d) / "cooldown.json"
+            with patch.object(m.Source, "last", None), patch.object(m.time, "time", return_value=1000), \
+                 patch.object(m.urllib.request, "build_opener") as factory:
+                factory.return_value.open.side_effect = urllib.error.HTTPError(URL, 429, "Too Many Requests", headers, None)
+                with self.assertRaisesRegex(RuntimeError, "HTTP 429"):
+                    m.Source(10, path)
+                self.assertEqual(json.loads(path.read_text())["until"], 1120)
+                with self.assertRaisesRegex(RuntimeError, "do not contact"):
+                    m.Source(10, path)
+                self.assertEqual(factory.return_value.open.call_count, 1)
+        self.assertEqual(m.retry_after_until(None, 1000), 44200)
+        self.assertEqual(m.retry_after_until("Thu, 01 Jan 1970 00:20:00 GMT", 1000), 1200)
+
+    def test_ssl_eof_retries_bounded_but_certificate_error_does_not(self):
+        import ssl
+        import urllib.error
+        with patch.object(m.Source, "last", None), patch.object(m.time, "sleep") as sleep, \
+             patch.object(m.urllib.request, "build_opener") as factory:
+            factory.return_value.open.side_effect = urllib.error.URLError(ssl.SSLEOFError("EOF"))
+            with self.assertRaisesRegex(RuntimeError, "robots.txt"):
+                m.Source()
+            self.assertEqual(factory.return_value.open.call_count, 3)
+            self.assertIn(unittest.mock.call(30), sleep.call_args_list)
+            self.assertIn(unittest.mock.call(60), sleep.call_args_list)
+        with patch.object(m.Source, "last", None), patch.object(m.urllib.request, "build_opener") as factory:
+            factory.return_value.open.side_effect = urllib.error.URLError(ssl.SSLCertVerificationError("bad cert"))
+            with self.assertRaises(RuntimeError):
+                m.Source()
+            self.assertEqual(factory.return_value.open.call_count, 1)
+
+    def test_403_does_not_retry(self):
+        import urllib.error
+        with patch.object(m.Source, "last", None), patch.object(m.urllib.request, "build_opener") as factory:
+            factory.return_value.open.side_effect = urllib.error.HTTPError(URL, 403, "Forbidden", {}, None)
+            with self.assertRaises(urllib.error.HTTPError):
+                m.Source()
+            self.assertEqual(factory.return_value.open.call_count, 1)
+
     def test_bad_url(self):
         with self.assertRaises(ValueError):
             m.source_url('https://evil.test/sets/gw-123',m.PRODUCT)
