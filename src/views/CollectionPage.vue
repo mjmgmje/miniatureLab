@@ -175,35 +175,40 @@
       </ion-select>
     </FilterSheetModal>
 
-    <ion-action-sheet
-      :is-open="addOpen"
-      :header="t('collection.add')"
-      :buttons="addButtons"
-      @did-dismiss="addOpen = false"
+    <ChoiceSheet
+      :open="addOpen"
+      :title="t('collection.addTitle')"
+      :options="addOptions"
+      @close="addOpen = false"
+      @select="onAddSelect"
     />
   </AppPage>
 </template>
 
 <script setup lang="ts">
 import {
-  IonActionSheet,
   IonIcon,
   IonSelect,
   IonSelectOption,
   onIonViewWillEnter,
+  onIonViewWillLeave,
 } from '@ionic/vue';
 import {
   addOutline,
+  albumsOutline,
+  brushOutline,
   chevronDownOutline,
   chevronForwardOutline,
   chevronUpOutline,
   layersOutline,
+  searchOutline,
 } from 'ionicons/icons';
 import { computed, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
 import AppPage from '@/components/AppPage.vue';
+import ChoiceSheet, { type ChoiceSheetOption } from '@/components/ChoiceSheet.vue';
 import EmptyState from '@/components/EmptyState.vue';
 import FilterSheetModal from '@/components/FilterSheetModal.vue';
 import LoadFade from '@/components/LoadFade.vue';
@@ -252,34 +257,52 @@ const countLabel = computed(() => {
     : t('collection.countMany', { count });
 });
 
-const addButtons = computed(() => [
+const addOptions = computed<ChoiceSheetOption[]>(() => [
   {
-    text: t('collection.addCustom'),
-    handler: () => {
-      void router.push('/tabs/collection/custom/new');
-    },
+    id: 'catalog',
+    title: t('collection.fromCatalog'),
+    description: t('collection.fromCatalogHint'),
+    icon: searchOutline,
+    tone: 'teal',
   },
   {
-    text: t('collection.addFromCatalog'),
-    handler: () => {
-      void router.push('/tabs/collection/catalog');
-    },
+    id: 'custom',
+    title: t('collection.customTitle'),
+    description: t('collection.customHint'),
+    icon: brushOutline,
+    tone: 'purple',
   },
   {
-    text: t('collection.openProjects'),
-    handler: () => {
-      void router.push('/tabs/collection/projects');
-    },
-  },
-  {
-    text: t('common.cancel'),
-    role: 'cancel' as const,
+    id: 'projects',
+    title: t('collection.openProjects'),
+    description: t('collection.projectsHint'),
+    icon: albumsOutline,
+    tone: 'sand',
   },
 ]);
+
+function onAddSelect(id: string): void {
+  addOpen.value = false;
+  if (id === 'catalog') {
+    void router.push('/tabs/collection/catalog');
+    return;
+  }
+  if (id === 'custom') {
+    void router.push('/tabs/collection/custom/new');
+    return;
+  }
+  if (id === 'projects') {
+    void router.push('/tabs/collection/projects');
+  }
+}
 
 onIonViewWillEnter(() => {
   void collectionStore.refresh();
   void projectsStore.refresh();
+});
+
+onIonViewWillLeave(() => {
+  addOpen.value = false;
 });
 
 function displayName(item: CollectionItem): string {

@@ -297,7 +297,11 @@ function resolveImageModel(): string {
   return Deno.env.get('OPENAI_IMAGE_MODEL') || 'gpt-image-2.6-flare';
 }
 
-function schemePreviewPrompt(miniatureName: string, option: GeneratedSchemeOption): string {
+function schemePreviewPrompt(
+  miniatureName: string,
+  option: GeneratedSchemeOption,
+  hasPhoto: boolean,
+): string {
   const parts = option.parts.map((part) => {
     const layers = part.layers.map((layer) => {
       const paints = layer.paints.map((paint) => {
@@ -309,9 +313,12 @@ function schemePreviewPrompt(miniatureName: string, option: GeneratedSchemeOptio
     return `${part.name}: ${layers}`;
   }).join('. ');
   return [
-    `Pinta esta miniatura de ${miniatureName} siguiendo este esquema.`,
-    'Conserva la pose, la escultura y el encuadre de la foto.',
-    'Muestra la figura ya pintada, sin texto, sin peana nueva y sin cambiar el modelo.',
+    hasPhoto
+      ? `Edita la foto adjunta de ${miniatureName}. Esa foto es la miniatura real.`
+      : `Pinta una miniatura de ${miniatureName} siguiendo este esquema.`,
+    hasPhoto
+      ? 'Conserva exactamente la misma escultura, pose, armas, peana, encuadre y fondo. Cambia solo los colores de la pintura. No dibujes otra figura.'
+      : 'Muestra la figura ya pintada, sin texto y sin cambiar el modelo.',
     parts,
   ].join(' ');
 }
@@ -404,28 +411,83 @@ async function enrichSchemeOption(
   return { ...option, parts };
 }
 
-async function imageDataUrl(
+function imageMime(path: string): string {
+  const name = path.toLowerCase();
+  if (name.endsWith('.png')) {
+    return 'image/png';
+  }
+  if (name.endsWith('.webp')) {
+    return 'image/webp';
+  }
+  return 'image/jpeg';
+}
+
+function bytesToDataUrl(bytes: Uint8Array, path: string): string {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+  }
+  return `data:${imageMime(path)};base64,${btoa(binary)}`;
+}
+
+async function downloadImageDataUrl(
   client: SupabaseClient,
+  bucket: 'user-private' | 'catalog-reference',
   path: string | null,
 ): Promise<string | null> {
   if (!path) {
     return null;
   }
-  const { data, error } = await client.storage.from('user-private').download(path);
+  const { data, error } = await client.storage.from(bucket).download(path);
   if (error || !data) {
     return null;
   }
-  const buffer = new Uint8Array(await data.arrayBuffer());
-  let binary = '';
-  for (const byte of buffer) {
-    binary += String.fromCharCode(byte);
+  return bytesToDataUrl(new Uint8Array(await data.arrayBuffer()), path);
+}
+
+function isRemoteImageUrl(value: string): boolean {
+  return /^https:\/\/.+\.(png|jpe?g|webp)(\?.*)?$/i.test(value);
+}
+
+/**
+ * The preview edit needs the same photo the user sees.
+ * A custom upload wins; otherwise the catalog reference image is used.
+ */
+async function loadMiniatureImage(
+  client: SupabaseClient,
+  miniature: { custom_image_path: string | null; catalog_miniature_id: string | null },
+): Promise<string | null> {
+  const custom = await downloadImageDataUrl(client, 'user-private', miniature.custom_image_path);
+  if (custom) {
+    return custom;
   }
-  const mime = path.toLowerCase().endsWith('.png')
-    ? 'image/png'
-    : path.toLowerCase().endsWith('.webp')
-      ? 'image/webp'
-      : 'image/jpeg';
-  return `data:${mime};base64,${btoa(binary)}`;
+  if (!miniature.catalog_miniature_id) {
+    return null;
+  }
+  const { data, error } = await client
+    .from('catalog_assets')
+    .select('storage_path, external_url')
+    .eq('catalog_miniature_id', miniature.catalog_miniature_id)
+    .eq('kind', 'reference_image')
+    .eq('is_available', true);
+  if (error) {
+    throw new Error(error.message);
+  }
+  for (const asset of data ?? []) {
+    const path = asText(asset.storage_path);
+    const stored = path.startsWith('miniset/')
+      ? await downloadImageDataUrl(client, 'catalog-reference', path)
+      : await downloadImageDataUrl(client, 'user-private', path);
+    if (stored) {
+      return stored;
+    }
+    const external = asText(asset.external_url);
+    if (isRemoteImageUrl(external)) {
+      return external;
+    }
+  }
+  return null;
 }
 
 function resolveModel(): string {
@@ -737,7 +799,7 @@ Deno.serve(async (req) => {
 
     const { data: miniature, error: miniatureError } = await userClient
       .from('user_miniatures')
-      .select('id, custom_name, snapshot_name, custom_description, custom_scheme, custom_image_path, notes')
+      .select('id, catalog_miniature_id, custom_name, snapshot_name, custom_description, custom_scheme, custom_image_path, notes')
       .eq('id', miniatureId)
       .maybeSingle();
     if (miniatureError) {
@@ -773,7 +835,7 @@ Deno.serve(async (req) => {
       );
       return json(saved);
     }
-    const image = await imageDataUrl(userClient, miniature.custom_image_path);
+    const image = await loadMiniatureImage(userClient, miniature);
     const miniatureName = asText(miniature.custom_name) || asText(miniature.snapshot_name) || 'Miniatura';
     const inventoryText = inventory.length
       ? paintListText(inventory)
@@ -928,11 +990,11 @@ Deno.serve(async (req) => {
           miniature.custom_description ? `Descripción: ${miniature.custom_description}` : '',
           miniature.custom_scheme ? `Notas previas: ${miniature.custom_scheme}` : '',
           currentScheme ? `Esquema actual: ${JSON.stringify(currentScheme)}` : '',
-          `Pinturas del inventario:\n${inventoryText}`,
+          `Pinturas del inventario, el usuario ya las tiene:\n${inventoryText}`,
           `Pinturas del catálogo, usa el nombre exacto:\n${catalogText}`,
           action === 'edit'
-            ? 'Devuelve solo JSON con name, summary, style, difficulty y parts[]. Cada MiniPart tiene name libre y layers[]. Tú decides las capas de cada MiniPart. Cada capa tiene name libre y paints[]. Cada pintura tiene label y parts. parts es la proporción de la mezcla; usa 1 o null si la capa lleva una sola pintura.'
-            : 'Devuelve solo JSON con options[]. options tiene exactamente 3 esquemas: kind classic, kind alt1 y kind alt2. classic interpreta la miniatura de la forma más fiel o tradicional según la foto. alt1 y alt2 son alternativas distintas entre sí y distintas del clásico. Cada opción tiene name, summary, style, difficulty y parts[]. Cada MiniPart tiene name libre y layers[]. Tú decides las capas de cada MiniPart. Cada capa tiene name libre y paints[]. Cada pintura tiene label y parts. parts es la proporción de la mezcla; usa 1 o null si la capa lleva una sola pintura.',
+            ? 'Devuelve solo JSON con name, summary, style, difficulty y parts[]. Cada MiniPart tiene name libre y layers[]. Tú decides las capas de cada MiniPart. Cada capa tiene name libre y paints[]. Cada pintura tiene label y parts. parts es la proporción de la mezcla; usa 1 o null si la capa lleva una sola pintura. Prioriza las pinturas del inventario y usa el catálogo solo si el inventario no cubre esa capa.'
+            : 'Devuelve solo JSON con options[]. options tiene exactamente 3 esquemas: kind classic, kind alt1 y kind alt2. classic interpreta la miniatura de la forma más fiel o tradicional según la foto y puede usar el catálogo. alt1 y alt2 son alternativas distintas entre sí y distintas del clásico. alt1 y alt2 priorizan las pinturas del inventario: usa un nombre exacto del inventario siempre que cubra esa capa, y el catálogo solo si el inventario no tiene una pintura que sirva. Cada opción tiene name, summary, style, difficulty y parts[]. Cada MiniPart tiene name libre y layers[]. Tú decides las capas de cada MiniPart. Cada capa tiene name libre y paints[]. Cada pintura tiene label y parts. parts es la proporción de la mezcla; usa 1 o null si la capa lleva una sola pintura.',
           'Los nombres de MiniPart son texto libre, por ejemplo piel, garrote-cuero o general. Si hay imprimación, lavado global, barniz u otro trabajo que no es de una pieza, ponlo en una MiniPart llamada general.',
           'Usa solo nombres exactos del inventario o del catálogo. No inventes nombres descriptivos como Marrón rojizo o Verde oliva apagado. No inventes referencias ni colores hex.',
         ].filter(Boolean).join('\n'),
@@ -967,7 +1029,7 @@ Deno.serve(async (req) => {
           const bytes = await generateSchemePreview({
             apiKey,
             image,
-            prompt: schemePreviewPrompt(miniatureName, option),
+            prompt: schemePreviewPrompt(miniatureName, option, Boolean(image)),
           });
           const stored = await storeSchemePreview(
             userClient,

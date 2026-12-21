@@ -75,6 +75,7 @@ interface MiniatureSchemesApi {
   openConsult: () => Promise<void>;
   onConsult: () => Promise<void>;
   onDeleteScheme: () => Promise<void>;
+  clearMessage: () => void;
 }
 
 /**
@@ -282,11 +283,16 @@ export function useMiniatureSchemes(input: {
     try {
       await action();
       await loadActiveRecipe();
+      input.message.value = null;
     } catch (error) {
       input.message.value = error instanceof Error ? error.message : t('scheme.loadError');
     } finally {
       input.busy.value = false;
     }
+  }
+
+  function clearMessage(): void {
+    input.message.value = null;
   }
 
   async function onAddZone(): Promise<void> {
@@ -558,5 +564,6 @@ export function useMiniatureSchemes(input: {
     openConsult,
     onConsult,
     onDeleteScheme,
+    clearMessage,
   };
 }
