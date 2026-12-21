@@ -1,5 +1,5 @@
 # Miniset — enriquecimiento privado de referencias AoS
-Opcional y separado de Wahapedia. Las rutas públicas de facción muestran 20 productos por página, incluyendo título completo, código y URL de foto. No se usa /search/ ni se eluden bloqueos. Se consulta robots.txt, se respeta el mayor intervalo indicado (mínimo 10 s) y se detiene ante errores. Una ficha de juego puede apuntar a varios kits; nunca se elige arbitrariamente uno. El índice local contiene referencias, no fotografías.
+Opcional y separado de Wahapedia. Las rutas públicas de facción muestran 20 productos por página, incluyendo título completo, código y URL de foto. No se usa /search/ ni se eluden bloqueos. Se consulta robots.txt, se espera al menos 10 s completos desde el final de una petición hasta iniciar la siguiente, o más si robots.txt lo indica, y se detiene ante restricciones. Una ficha de juego puede apuntar a varios kits; nunca se elige arbitrariamente uno. El índice local contiene referencias, no fotografías.
 
 ## Primera noche
 Una vez fusionada esta PR y aplicadas las migraciones, ejecuta desde la raíz del repositorio en tu Mac (zsh):
@@ -64,3 +64,25 @@ Se limita a la misma facción y muestra hasta cinco productos distintos, ordenad
 `match_score` (heurístico, no probabilidad) y con `match_reason` explicativo. Todas
 estas variantes siguen requiriendo aprobación manual: `--apply-exact` no las importa.
 No reutilizar el informe como prueba de identidad visual o derechos de uso.
+
+## Intervalos, errores SSL y límites de acceso
+
+El intervalo mínimo por defecto es de 10 segundos **después de terminar** cada
+petición a Miniset, incluyendo robots.txt, listados y fotografías; se respeta
+también el mayor crawl-delay/request-rate indicado en robots.txt. El rastreo y
+la descarga comparten el mismo cliente. Si la fuente permite la automatización,
+puedes subir el intervalo, por ejemplo con `--delay 30`; no se admite menos de 10.
+
+Ante un EOF SSL, timeout o desconexión temporal, se reintenta como máximo dos
+veces (esperas de 30 y 60 segundos); no se desactiva la verificación SSL ni se
+reintentan errores de certificado o HTTP 403. Los errores muestran la URL y
+el servicio que ha fallado. Las escrituras de Supabase no se reintentan
+automáticamente; la reanudación consulta las referencias existentes.
+
+Un HTTP 429 detiene el proceso inmediatamente y guarda `miniset-cooldown.json`
+en el directorio de estado: respeta Retry-After (segundos o fecha HTTP), o
+bloquea nuevas peticiones durante al menos 12 horas si no viene indicado.
+Reiniciar el script no elimina la pausa. No borres ese fichero ni cambies el
+directorio de estado para evitar el límite; reanuda únicamente cuando la
+fuente permita ese acceso. Los informes offline y las imágenes locales
+autorizadas siguen estando disponibles sin contactar Miniset.
