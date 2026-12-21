@@ -1,4 +1,5 @@
 import importlib.util
+import io
 import pathlib
 import tempfile
 import unittest
@@ -86,6 +87,23 @@ class ImportTests(unittest.TestCase):
         self.assertEqual(m.candidates([row], products)[0]["status"], "exact")
         self.assertEqual(len(m.candidates([row], products)[0]["candidates"]), 1)
 
+    @unittest.skipUnless(importlib.util.find_spec("PIL"), "Pillow required for image tests")
+    def test_generic_mime_valid_image(self):
+        from PIL import Image
+        data = io.BytesIO()
+        Image.new("RGB", (1000, 100), "red").save(data, "JPEG")
+        for mime in ("image/jpeg", "image/jpg", "application/octet-stream"):
+            result = m.image_to_webp(data.getvalue(), mime, URL)
+            with Image.open(io.BytesIO(result)) as image:
+                self.assertEqual(image.format, "WEBP")
+                self.assertEqual(image.size, (768, 77))
+
+    @unittest.skipUnless(importlib.util.find_spec("PIL"), "Pillow required for image tests")
+    def test_reject_html_and_invalid_binary(self):
+        for mime in ("text/html", "application/octet-stream", "image/jpeg"):
+            with self.subTest(mime=mime), self.assertRaisesRegex(RuntimeError, mime):
+                m.image_to_webp(b"<html>Access denied</html>", mime, URL)
+
     def test_resume(self):
         class Fake:
             def get(self,url):
@@ -98,6 +116,92 @@ class ImportTests(unittest.TestCase):
             m.crawl(state,p,[FACTION],0)
             self.assertEqual(len(state['visited']),2)
             self.assertFalse(state['pending'][FACTION])
+    def test_completed_factions_with_subcategories(self):
+        state = {"pending": {FACTION: [], "gitmob-grots": [], "moonclan-grots": [],
+                             "spiderfang-grots": [], "troggoths": ["pending"], "blades-of-khorne": []}}
+        self.assertEqual(m.completed_parents(state, {FACTION, "blades-of-khorne"}), {"blades-of-khorne"})
+        state["pending"]["troggoths"] = []
+        self.assertEqual(m.completed_parents(state, {FACTION, "blades-of-khorne"}), {FACTION, "blades-of-khorne"})
+
+    @unittest.skipUnless(importlib.util.find_spec("PIL"), "Pillow required for image tests")
+    def test_partial_crawl_saves_before_next_faction_fails(self):
+        from PIL import Image
+        import urllib.error
+        faction = "beasts-of-chaos"
+        url = m.BASE + m.ROOT + "/" + faction
+        page = PAGE.replace(FACTION, faction).replace(
+            f'<a href="{m.ROOT}/{faction}/page-2">next</a>', '')
+        image = io.BytesIO()
+        Image.new("RGB", (20, 20)).save(image, "JPEG")
+        class FakeSource:
+            def get(self, address):
+                if address == url:
+                    return page.encode(), "text/html"
+                if "/files/" in address:
+                    return image.getvalue(), "application/octet-stream"
+                raise urllib.error.HTTPError(address, 403, "Forbidden", {}, None)
+        class FakeDB:
+            def __init__(self):
+                self.saved = set()
+                self.objects = set()
+            def table(self, *args):
+                return [{"id": "source"}]
+            def pages(self, *args):
+                return [{"catalog_miniature_id": value} for value in self.saved]
+            def request(self, path, method="GET", body=None, *args):
+                if "/object/info/" in path:
+                    if path.replace("/info/", "/") not in self.objects:
+                        raise urllib.error.HTTPError(path, 404, "missing", {}, None)
+                    return {}
+                if "/storage/" in path:
+                    self.objects.add(path)
+                    return {}
+                self.saved.add(body["p_miniature"])
+                return True
+        rows = [{"id": "one", "name_en": "Dankhold Troggoth", "faction_name": "Beasts of Chaos"}]
+        state = {"pending": {}, "visited": [], "products": {}}
+        with tempfile.TemporaryDirectory() as d, patch.object(m, "Source", FakeSource):
+            db = FakeDB()
+            results = pathlib.Path(d) / "results.json"
+            importer = m.ImageImporter(db, "test permission", results)
+            def progress():
+                report = m.candidates(rows, state["products"])
+                complete = m.completed_parents(state, {faction})
+                importer.apply(report, {r["id"]: r["candidates"][0]["product_id"] for r in report
+                                         if r["status"] == "exact" and faction in complete})
+            with self.assertRaises(urllib.error.HTTPError):
+                m.crawl(state, pathlib.Path(d) / "state.json", [faction, "blades-of-khorne"], 0, progress)
+            self.assertEqual(db.saved, {"one"})
+            self.assertEqual(importer.results["one"]["status"], "saved")
+            self.assertTrue(results.exists())
+            restarted = m.ImageImporter(db, "test permission", results)
+            restarted.apply(m.candidates(rows, state["products"]), {"one": "gw-123"})
+            self.assertEqual(restarted.results["one"]["status"], "existing")
+            self.assertEqual(len(db.objects), 1)
+
+    @unittest.skipUnless(importlib.util.find_spec("PIL"), "Pillow required for image tests")
+    def test_local_image_never_contacts_source(self):
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as d, patch.object(m, "Source", side_effect=AssertionError("network")):
+            directory = pathlib.Path(d)
+            Image.new("RGB", (20, 20)).save(directory / "gw-123.jpg")
+            importer = object.__new__(m.ImageImporter)
+            importer.image_dir = directory
+            self.assertTrue(importer.read_image("gw-123", URL))
+            self.assertIsNone(importer.read_image("gw-456", URL))
+
+    def test_missing_image_can_continue_but_403_stops(self):
+        import urllib.error
+        importer = object.__new__(m.ImageImporter)
+        importer.image_dir = None
+        class FakeSource:
+            def get(self, url):
+                raise urllib.error.HTTPError(url, int(url), "error", {}, None)
+        importer.source = FakeSource()
+        self.assertIsNone(importer.read_image("gw-1", "404"))
+        with self.assertRaises(urllib.error.HTTPError):
+            importer.read_image("gw-1", "403")
+
     def test_bad_url(self):
         with self.assertRaises(ValueError):
             m.source_url('https://evil.test/sets/gw-123',m.PRODUCT)

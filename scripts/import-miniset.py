@@ -274,8 +274,8 @@ def candidates(rows, products):
     return report
 
 
-def crawl(state, path, factions, max_pages):
-    source = Source()
+def crawl(state, path, factions, max_pages, on_progress=None):
+    source = None
     for f in factions:
         state["pending"].setdefault(f, [BASE + ROOT + "/" + f])
     count = 0
@@ -289,7 +289,11 @@ def crawl(state, path, factions, max_pages):
         if url in visited:
             queue.pop(0)
             atomic(path, state)
+            if on_progress:
+                on_progress()
             continue
+        if source is None:
+            source = Source()
         page, content_type = source.get(url)
         if content_type != "text/html":
             raise RuntimeError("Unexpected listing type; checkpoint preserved")
@@ -307,57 +311,135 @@ def crawl(state, path, factions, max_pages):
         atomic(path, state)
         count += 1
         print(f"{count}: {faction} — {len(parser.products)} products, {len(state['products'])} indexed", flush=True)
+        if on_progress:
+            on_progress()
 
 
-def apply(db, state, report, approvals, rights_note):
-    # Approval is explicit: the operator must confirm source access and rights.
-    if not rights_note.strip():
-        raise RuntimeError("Supply documented image rights / permission with --rights-note")
-    from PIL import Image
-    Image.MAX_IMAGE_PIXELS = 30_000_000
-    source_rows = db.table("catalog_sources", {"slug": "eq.miniset-aos", "select": "id"})
-    if len(source_rows) != 1:
-        raise RuntimeError("Apply Miniset migration first")
-    source_id = source_rows[0]["id"]
-    existing = {r["catalog_miniature_id"] for r in db.pages("catalog_assets", {
-        "select": "catalog_miniature_id", "kind": "eq.reference_image", "is_available": "eq.true", "order": "id.asc"})}
-    known = {row["id"]: row for row in report}
-    for id_, product_id in approvals.items():
-        if id_ not in known or not any(p["product_id"] == product_id for p in known[id_]["candidates"]):
-            raise RuntimeError("Approval does not match candidate: " + id_)
-    source = Source()
-    uploaded = set()
-    for row in report:
-        id_ = row["id"]
-        if id_ in existing or id_ not in approvals:
-            continue
-        selected = next((p for p in row["candidates"] if p["product_id"] == approvals[id_]), None)
-        if not selected:
-            raise RuntimeError("Approval does not match candidate: " + id_)
-        image_url = source_url(selected["image_url"], IMAGE)
-        page_url = source_url(selected["page_url"], PRODUCT)
-        path = "miniset/" + selected["product_id"] + ".webp"
-        if path not in uploaded:
-            # Reuse an existing object on restart; never overwrite another image.
+def image_to_webp(data, kind, url):
+    from PIL import Image, UnidentifiedImageError
+    # Some image servers use a generic binary MIME or non-standard JPEG alias.
+    # Never accept HTML, an access-denied page, or unrecognised image data.
+    accepted = {"image/jpeg", "image/jpg", "image/pjpeg", "image/png", "image/webp",
+                "application/octet-stream", "binary/octet-stream"}
+    if kind not in accepted:
+        raise RuntimeError(f"Unexpected image type: {kind}; URL: {url}")
+    try:
+        with Image.open(io.BytesIO(data), formats=["JPEG", "PNG", "WEBP"]) as im:
+            if im.width * im.height > 30_000_000:
+                raise RuntimeError(f"Image exceeds pixel limit; URL: {url}")
+            im.thumbnail((768, 768))
+            buf = io.BytesIO()
+            im.convert("RGB").save(buf, "WEBP", quality=83)
+            return buf.getvalue()
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as e:
+        raise RuntimeError(f"Invalid or unsupported image data ({kind}); URL: {url}") from e
+
+
+def completed_parents(state, parents):
+    return {parent for parent in parents if all(
+        category in state["pending"] and not state["pending"][category]
+        for category in {parent} | {k for k, v in CATEGORY_PARENT.items() if v == parent}
+    )}
+
+
+class ImageImporter:
+    def __init__(self, db, rights_note, results_path, image_dir=None):
+        if not rights_note.strip():
+            raise RuntimeError("Supply documented image rights / permission with --rights-note")
+        from PIL import Image
+        Image.MAX_IMAGE_PIXELS = 30_000_000
+        if len(db.table("catalog_sources", {"slug": "eq.miniset-aos", "select": "id"})) != 1:
+            raise RuntimeError("Apply Miniset migration first")
+        self.db = db
+        self.rights_note = rights_note
+        self.results_path = results_path
+        self.image_dir = image_dir
+        self.existing = {r["catalog_miniature_id"] for r in db.pages("catalog_assets", {
+            "select": "catalog_miniature_id", "kind": "eq.reference_image",
+            "is_available": "eq.true", "order": "id.asc"})}
+        self.results = {}
+        self.source = None
+        self.uploaded = set()
+
+    def record(self, row, product, status, detail=None):
+        result = {"name": row["name"], "product_id": product, "status": status}
+        if detail:
+            result["detail"] = detail
+        self.results[row["id"]] = result
+        atomic(self.results_path, self.results)
+        print(f"Image {status}: {row['name']}" + (f" — {detail}" if detail else ""), flush=True)
+
+    def summary(self):
+        counts = {status: sum(r["status"] == status for r in self.results.values())
+                  for status in ("saved", "existing", "missing", "error")}
+        print("Images:", counts, flush=True)
+
+    def read_image(self, product_id, image_url):
+        if self.image_dir is not None:
+            files = [self.image_dir / (product_id + ext)
+                     for ext in (".jpg", ".jpeg", ".png", ".webp")]
+            files = [p for p in files if p.is_file()]
+            if len(files) != 1:
+                return None
+            with files[0].open("rb") as f:
+                data = f.read(LIMIT + 1)
+            if len(data) > LIMIT:
+                raise RuntimeError("Local image exceeds size limit: " + str(files[0]))
+            return image_to_webp(data, "application/octet-stream", str(files[0]))
+        if self.source is None:
+            self.source = Source()
+        try:
+            data, kind = self.source.get(image_url)
+        except urllib.error.HTTPError as e:
+            if e.code in (404, 410):
+                return None
+            raise
+        return image_to_webp(data, kind, image_url)
+
+    def apply(self, report, approvals):
+        known = {row["id"]: row for row in report}
+        for id_, product_id in approvals.items():
+            if id_ not in known or not any(p["product_id"] == product_id for p in known[id_]["candidates"]):
+                raise RuntimeError("Approval does not match candidate: " + id_)
+        for row in report:
+            id_ = row["id"]
+            if id_ not in approvals or id_ in self.results:
+                continue
+            product_id = approvals[id_]
+            if id_ in self.existing:
+                self.record(row, product_id, "existing")
+                continue
             try:
-                db.request("/storage/v1/object/info/" + BUCKET + "/" + path)
-            except urllib.error.HTTPError as e:
-                if e.code not in (400, 404):
-                    raise
-                data, kind = source.get(image_url)
-                if kind not in ("image/jpeg", "image/png", "image/webp"):
-                    raise RuntimeError("Unexpected image type")
-                with Image.open(io.BytesIO(data)) as im:
-                    im.thumbnail((768, 768))
-                    buf = io.BytesIO()
-                    im.convert("RGB").save(buf, "WEBP", quality=83)
-                db.request("/storage/v1/object/" + BUCKET + "/" + path, "POST", buf.getvalue(), "image/webp", {"x-upsert": "false"})
-            uploaded.add(path)
-        # Recheck on server and preserve preexisting references; RPC is service-only.
-        db.request("/rest/v1/rpc/add_miniset_reference", "POST", {
-            "p_miniature": id_, "p_storage_path": path, "p_page_url": page_url,
-            "p_image_url": image_url, "p_rights_note": rights_note})
-        print("Saved approved reference:", row["name"], flush=True)
+                selected = next(p for p in row["candidates"] if p["product_id"] == product_id)
+                image_url = source_url(selected["image_url"], IMAGE)
+                page_url = source_url(selected["page_url"], PRODUCT)
+                if PRODUCT.fullmatch(urllib.parse.urlsplit(page_url).path).group(1) != product_id or IMAGE.fullmatch(urllib.parse.urlsplit(image_url).path).group(1) != product_id:
+                    raise RuntimeError("Product ID does not match source URL")
+                path = "miniset/" + product_id + ".webp"
+                if path not in self.uploaded:
+                    try:
+                        self.db.request("/storage/v1/object/info/" + BUCKET + "/" + path)
+                    except urllib.error.HTTPError as e:
+                        if e.code not in (400, 404):
+                            raise
+                        print(f"Reading approved reference: {row['name']} — {image_url}", flush=True)
+                        image = self.read_image(product_id, image_url)
+                        if image is None:
+                            self.record(row, product_id, "missing", "Image unavailable or local file missing/ambiguous")
+                            continue
+                        self.db.request("/storage/v1/object/" + BUCKET + "/" + path, "POST", image, "image/webp", {"x-upsert": "false"})
+                    self.uploaded.add(path)
+                saved = self.db.request("/rest/v1/rpc/add_miniset_reference", "POST", {
+                    "p_miniature": id_, "p_storage_path": path, "p_page_url": page_url,
+                    "p_image_url": image_url, "p_rights_note": self.rights_note})
+                if saved is not True and saved is not False:
+                    raise RuntimeError("Unexpected response from add_miniset_reference")
+                self.existing.add(id_)
+                self.record(row, product_id, "saved" if saved else "existing")
+            except (RuntimeError, ValueError, OSError) as e:
+                self.record(row, product_id, "error", str(e))
+                raise
+
 
 
 def main():
@@ -370,12 +452,15 @@ def main():
     parser.add_argument("--report-only", action="store_true", help="Match existing checkpoint without contacting Miniset")
     parser.add_argument("--apply-approved", help="JSON object of catalogue UUID to approved Miniset product ID; skip crawl")
     parser.add_argument("--apply-exact", action="store_true", help="Apply unambiguous exact matches after explicit rights verification for all selected images")
+    parser.add_argument("--image-dir", type=Path, help="Use authorized local image files named by Miniset product ID; requires --apply-approved")
     parser.add_argument("--rights-note", default="", help="Document permitted usage for approved images")
     args = parser.parse_args()
     if args.max_pages < 0:
         parser.error("--max-pages must be >= 0")
     if args.apply_approved and args.apply_exact:
         parser.error("Choose one approval mode")
+    if args.image_dir is not None and (not args.apply_approved or not args.image_dir.is_dir()):
+        parser.error("--image-dir requires --apply-approved and an existing directory")
     if args.catalog_json and (args.apply_approved or args.apply_exact):
         parser.error("Cannot apply a local dry run")
     if (args.apply_approved or args.apply_exact) and not args.rights_note.strip():
@@ -402,19 +487,43 @@ def main():
             state["visited"] = [url for url in state["visited"] if not any(url == BASE+ROOT+"/"+f or url.startswith(BASE+ROOT+"/"+f+"/") for f in factions)]
             state["products"] = {k:v for k,v in state["products"].items() if v["faction"] not in parents}
             atomic(path, state)
-        if not args.report_only and not args.apply_approved:
-            crawl(state, path, factions, args.max_pages)
-        report = candidates(rows, state["products"])
-        atomic(directory / "report.json", report)
-        print({s: sum(r["status"]==s for r in report) for s in ("exact","ambiguous","review","missing")})
-        if args.apply_exact and any(state["pending"].get(f) or f not in state["pending"] for f in factions):
-            raise RuntimeError("Complete the selected faction index before bulk approval")
+        importer = None
         if args.apply_approved or args.apply_exact:
-            approvals = ({r["id"]: r["candidates"][0]["product_id"] for r in report if r["status"] == "exact"}
-                         if args.apply_exact else json.loads(Path(args.apply_approved).read_text()))
-            if not isinstance(approvals, dict):
-                raise RuntimeError("Approval file must be a UUID -> product ID mapping")
-            apply(db, state, report, approvals, args.rights_note)
+            importer = ImageImporter(db, args.rights_note, directory / "image-results.json", args.image_dir)
+
+        def write_report():
+            report = candidates(rows, state["products"])
+            atomic(directory / "report.json", report)
+            return report
+
+        def apply_completed():
+            report = write_report()
+            if args.apply_exact:
+                completed = completed_parents(state, parents)
+                approvals = {r["id"]: r["candidates"][0]["product_id"] for r in report
+                             if r["status"] == "exact" and slug(r["faction"]) in completed}
+                importer.apply(report, approvals)
+
+        try:
+            if args.apply_approved:
+                report = write_report()
+                approvals = json.loads(Path(args.apply_approved).read_text())
+                if not isinstance(approvals, dict):
+                    raise RuntimeError("Approval file must be a UUID -> product ID mapping")
+                importer.apply(report, approvals)
+            else:
+                # Recover completed factions from old checkpoints before any further listing requests.
+                apply_completed()
+                if not args.report_only:
+                    crawl(state, path, factions, args.max_pages, on_progress=apply_completed)
+        finally:
+            report = write_report()
+            print({s: sum(r["status"] == s for r in report)
+                   for s in ("exact", "ambiguous", "review", "missing")}, flush=True)
+            if importer:
+                importer.summary()
+        if importer and any(r["status"] in ("missing", "error") for r in importer.results.values()):
+            sys.exit(1)
 
 if __name__ == "__main__":
     try:

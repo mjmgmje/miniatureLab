@@ -32,7 +32,21 @@ Si dispones de autorización que cubra todas las imágenes de las facciones sele
 caffeinate -i .miniset-import/venv/bin/python scripts/import-miniset.py \
   --apply-exact --rights-note "Referencia real del permiso que cubre todas las imágenes"
 ```
-No usar un texto genérico como sustituto del permiso. Esta variante requiere que termine el índice completo de las facciones seleccionadas, no importa coincidencias ambiguas y al reejecutarse omite referencias ya guardadas.
+No usar un texto genérico como sustituto del permiso. Esta variante importa cada facción en cuanto termine su índice (incluidas las subcategorías asociadas), antes de continuar con las demás. Reutiliza las facciones completas de un checkpoint anterior antes de solicitar más páginas. No importa coincidencias ambiguas ni selecciona una imagen automáticamente de una facción incompleta, porque podrían aparecer otros kits del mismo nombre. Al reejecutarse omite referencias ya guardadas. Si se detiene por un 403, no se pierden las imágenes ya asociadas; no se debe insistir en la petición bloqueada.
+
+### Recuperar imágenes del índice parcial
+
+Para una prueba pequeña, revisa las candidatas de `report.json` y crea `approved.json` como se indica arriba. Ejecuta `--apply-approved`: no vuelve a rastrear las facciones ni exige completar el índice. Si tienes los archivos de imagen autorizados localmente, puedes importarlos sin ninguna petición a Miniset:
+
+```sh
+python3 scripts/import-miniset.py --apply-approved .miniset-import/approved.json \
+  --image-dir .miniset-import/images \
+  --rights-note "Referencia real del permiso de reutilización"
+```
+
+Nombra cada fotografía con el ID de producto indicado en el archivo aprobado (por ejemplo `gw-123.jpg`); se permite un único JPG, JPEG, PNG o WebP por ID. Verifica que corresponde al producto aprobado. El script comprueba la imagen, la convierte a WebP y la sube por el mismo flujo de Storage y RPC.
+
+Los resultados por imagen de la ejecución actual se escriben de forma atómica en `.miniset-import/image-results.json`: `saved` (asociada en Supabase), `existing` (ya tenía referencia), `missing` (no se encontró) y `error` (fallo). Un 404/410 de una imagen se registra y permite continuar; un rechazo de acceso (403/429), HTML inesperado o error de Storage detiene la ejecución. Los resultados parciales quedan disponibles y los fallos producen código de salida distinto de cero. El informe de coincidencias se actualiza tras cada página y al detenerse. `--report-only --apply-exact` aplica únicamente las facciones ya completas, sin rastrear más listados (sí podrá solicitar sus imágenes).
 
 ## Mejorar coincidencias sin repetir el rastreo
 
