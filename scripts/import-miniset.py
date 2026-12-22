@@ -58,44 +58,101 @@ def source_url(value, pattern):
     return BASE + u.path
 
 
+def usable_name(value):
+    return bool(normalized(value)) and not re.fullmatch(r"\s*\[type=[^\]]+\]\s*", value, re.I)
+
+
+def complete_name(value):
+    return usable_name(value) and not value.rstrip().endswith(("...", "…"))
+
+
 class Listing(HTMLParser):
     def __init__(self, faction):
         super().__init__(convert_charrefs=True)
         self.faction = faction
         self.pending = None
+        self.anchor = None
+        self.canonical = None
         self.products = {}
         self.pages = set()
         self.page_pattern = re.compile(re.escape(ROOT + "/" + faction) + r"(?:/page-[1-9]\d*)?")
         self.gallery_count = 0
 
     def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == "link" and "canonical" in a.get("rel", "").split():
+            self.canonical = a.get("href")
         if tag != "a":
             return
-        a = dict(attrs)
         href = a.get("href", "")
         path = urllib.parse.urlsplit(href).path
         classes = a.get("class", "").split()
         if "colorbox" in classes:
             self.pending = None
             self.gallery_count += 1
-            if IMAGE.fullmatch(path) and a.get("title"):
+            if IMAGE.fullmatch(path):
                 try:
-                    self.pending = (a["title"], source_url(href, IMAGE))
+                    self.pending = (a.get("title", ""), source_url(href, IMAGE))
                 except ValueError:
                     pass
         elif PRODUCT.fullmatch(path) and "black_link" in classes and self.pending:
-            title, image = self.pending
+            caption, image = self.pending
             self.pending = None
             product_id = PRODUCT.fullmatch(path).group(1)
             if IMAGE.fullmatch(urllib.parse.urlsplit(image).path).group(1) != product_id:
                 return
-            self.products[product_id] = dict(product_id=product_id, name=title,
-                image_url=image, page_url=source_url(href, PRODUCT), faction=self.faction)
+            try:
+                self.anchor = (product_id, caption, image, source_url(href, PRODUCT), [])
+            except ValueError:
+                pass
         elif self.page_pattern.fullmatch(path):
             try:
                 self.pages.add(source_url(href, self.page_pattern).removesuffix("/page-1"))
             except ValueError:
                 pass
+
+    def handle_data(self, data):
+        if self.anchor is not None:
+            self.anchor[-1].append(data)
+
+    def handle_endtag(self, tag):
+        if tag != "a" or self.anchor is None:
+            return
+        product_id, caption, image, page, parts = self.anchor
+        self.anchor = None
+        title = " ".join("".join(parts).split())
+        if not complete_name(title) and complete_name(caption):
+            prefix = normalized(title.rstrip(".… "))
+            if usable_name(title) and prefix and normalized(caption).startswith(prefix):
+                title = caption
+        self.products[product_id] = dict(product_id=product_id, name=title,
+            name_complete=complete_name(title), image_url=image, page_url=page, faction=self.faction)
+
+
+def repair_html(state, path, factions, files):
+    """Repair indexed titles from saved listings, without fetching or marking pages visited."""
+    updated = 0
+    pattern = re.compile(re.escape(ROOT) + r"/([a-z0-9-]+)(?:/page-[1-9]\d*)?")
+    for file in files:
+        listing = Listing("")
+        listing.feed(file.read_text(encoding="utf-8"))
+        url = source_url(listing.canonical or "", pattern)
+        category = pattern.fullmatch(urllib.parse.urlsplit(url).path).group(1)
+        if category not in factions:
+            raise RuntimeError("Saved page is outside selected factions: " + url)
+        faction = CATEGORY_PARENT.get(category, category)
+        count = 0
+        for pid, product in listing.products.items():
+            key = faction + ":" + pid
+            old = state["products"].get(key)
+            if old is not None and product["name_complete"] and (
+                    old["name"] != product["name"] or not old.get("name_complete", True)):
+                state["products"][key] = {**old, "name": product["name"], "name_complete": True}
+                count += 1
+        updated += count
+        print(f"Offline repair: {file.name} — {len(listing.products)} products, {count} titles repaired", flush=True)
+    atomic(path, state)
+    return updated
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -324,16 +381,24 @@ def review_match(a, b):
     return None
 
 
-def candidates(rows, products):
+def candidates(rows, products, existing=()):
+    existing = set(existing)
     by_name = {}
     by_faction = {}
     for p in products.values():
+        if not p.get("name_complete", True) or not complete_name(p["name"]):
+            continue
         faction = p["faction"]
         by_name.setdefault((faction, normalized(p["name"])), []).append(p)
         by_faction.setdefault(faction, []).append((p, review_tokens(p["name"], faction)))
     report = []
     for row in rows:
         faction = slug(row["faction_name"])
+        id_ = row.get("id", row.get("external_id"))
+        if id_ in existing:
+            report.append({"id": id_, "name": row["name_en"], "faction": row["faction_name"],
+                           "status": "existing", "candidates": []})
+            continue
         found = by_name.get((faction, unit_name(row["name_en"])), [])
         # Deduplicate by actual product; distinct editions stay ambiguous.
         found = sorted({p["product_id"]: p for p in found}.values(), key=lambda p: p["product_id"])
@@ -386,7 +451,11 @@ def crawl(state, path, factions, max_pages, on_progress=None, source_factory=Non
             raise RuntimeError("No recognisable products; checkpoint preserved: " + url)
         for pid, product in parser.products.items():
             canonical = CATEGORY_PARENT.get(faction, faction)
-            state["products"][canonical + ":" + pid] = {**product, "faction": canonical}
+            key = canonical + ":" + pid
+            old = state["products"].get(key)
+            if old and complete_name(old["name"]) and old.get("name_complete", True) and not product["name_complete"]:
+                continue
+            state["products"][key] = {**product, "faction": canonical}
         queue.pop(0)
         visited.add(url)
         state["visited"].append(url)
@@ -425,6 +494,12 @@ def completed_parents(state, parents):
     )}
 
 
+def existing_references(db):
+    return {r["catalog_miniature_id"] for r in db.pages("catalog_assets", {
+        "select": "catalog_miniature_id", "kind": "eq.reference_image",
+        "is_available": "eq.true", "order": "id.asc"})}
+
+
 class ImageImporter:
     def __init__(self, db, rights_note, results_path, image_dir=None, source_factory=None):
         if not rights_note.strip():
@@ -437,9 +512,7 @@ class ImageImporter:
         self.rights_note = rights_note
         self.results_path = results_path
         self.image_dir = image_dir
-        self.existing = {r["catalog_miniature_id"] for r in db.pages("catalog_assets", {
-            "select": "catalog_miniature_id", "kind": "eq.reference_image",
-            "is_available": "eq.true", "order": "id.asc"})}
+        self.existing = existing_references(db)
         self.results = {}
         self.source = None
         self.source_factory = source_factory
@@ -483,6 +556,8 @@ class ImageImporter:
     def apply(self, report, approvals):
         known = {row["id"]: row for row in report}
         for id_, product_id in approvals.items():
+            if id_ in known and id_ in self.existing:
+                continue
             if id_ not in known or not any(p["product_id"] == product_id for p in known[id_]["candidates"]):
                 raise RuntimeError("Approval does not match candidate: " + id_)
         for row in report:
@@ -579,6 +654,7 @@ def main():
     parser.add_argument("--delay", type=int, default=10, help="Minimum seconds after each Miniset response (at least 10; robots.txt may require more)")
     parser.add_argument("--max-pages", type=int, default=0, help="Stop after N listing pages (0 = all)")
     parser.add_argument("--refresh", action="store_true", help="Start a fresh index for selected factions")
+    parser.add_argument("--repair-html", type=Path, action="append", help="Repair existing indexed names from saved Miniset listing HTML; no crawl or image imports")
     parser.add_argument("--report-only", action="store_true", help="Match existing checkpoint without contacting Miniset")
     parser.add_argument("--apply-approved", help="JSON object of catalogue UUID to approved Miniset product ID; skip crawl")
     parser.add_argument("--apply-review", action="store_true", help="Interactively approve review candidates and import selected images; skip crawl")
@@ -595,6 +671,8 @@ def main():
         parser.error("Choose one approval mode")
     if args.image_dir is not None and (not (args.apply_approved or args.apply_review) or not args.image_dir.is_dir()):
         parser.error("--image-dir requires --apply-approved or --apply-review and an existing directory")
+    if args.repair_html and (applying or args.refresh):
+        parser.error("--repair-html cannot be combined with apply modes or --refresh")
     if args.catalog_json and applying:
         parser.error("Cannot apply a local dry run")
     if applying and not args.rights_note.strip():
@@ -613,6 +691,8 @@ def main():
         state = json.loads(path.read_text()) if path.exists() else {"pending": {}, "visited": [], "products": {}}
         parents = {slug(r["faction_name"]) for r in rows}
         factions = sorted(parents | {k for k,v in CATEGORY_PARENT.items() if v in parents})
+        if args.repair_html:
+            repair_html(state, path, factions, args.repair_html)
         if args.refresh:
             if args.report_only or args.apply_approved or args.apply_review:
                 parser.error("--refresh requires crawling")
@@ -632,8 +712,10 @@ def main():
         if applying:
             importer = ImageImporter(db, args.rights_note, directory / "image-results.json", args.image_dir, get_source)
 
+        existing = importer.existing if importer else existing_references(db) if db else {
+            r.get("id", r.get("external_id")) for r in rows if r.get("has_reference_image")}
         def write_report():
-            report = candidates(rows, state["products"])
+            report = candidates(rows, state["products"], existing)
             atomic(directory / "report.json", report)
             return report
 
@@ -657,12 +739,12 @@ def main():
             else:
                 # Recover completed factions from old checkpoints before any further listing requests.
                 apply_completed()
-                if not args.report_only:
+                if not args.report_only and not args.repair_html:
                     crawl(state, path, factions, args.max_pages, on_progress=apply_completed, source_factory=get_source)
         finally:
             report = write_report()
             print({s: sum(r["status"] == s for r in report)
-                   for s in ("exact", "ambiguous", "review", "missing")}, flush=True)
+                   for s in ("exact", "ambiguous", "review", "missing", "existing")}, flush=True)
             if importer:
                 importer.summary()
         if importer and any(r["status"] in ("missing", "error") for r in importer.results.values()):
