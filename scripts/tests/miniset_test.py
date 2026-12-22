@@ -24,6 +24,58 @@ class ImportTests(unittest.TestCase):
         self.assertEqual(list(p.products),['gw-123'])
         self.assertEqual(p.products['gw-123']['name'],'Dankhold Troggoth')
         self.assertEqual(p.pages,{URL+'/page-2'})
+    def test_listing_uses_visible_name_not_photo_type(self):
+        p = m.Listing(FACTION)
+        p.feed(PAGE.replace('title="Dankhold Troggoth"', 'title="[type=mini_finished]"')
+                   .replace('Dankhold Tro...</a>', '<span>Dankhold</span> Troggoth</a>'))
+        self.assertEqual(p.products["gw-123"]["name"], "Dankhold Troggoth")
+        self.assertTrue(p.products["gw-123"]["name_complete"])
+
+    def test_listing_without_photo_caption_and_truncated_title(self):
+        p = m.Listing(FACTION)
+        p.feed(PAGE.replace(' title="Dankhold Troggoth"', '')
+                   .replace('Dankhold Tro...</a>', 'Dankhold Troggoth</a>'))
+        self.assertEqual(p.products["gw-123"]["name"], "Dankhold Troggoth")
+        p = m.Listing(FACTION)
+        p.feed(PAGE.replace('title="Dankhold Troggoth"', 'title="[type=mini_finished]"'))
+        self.assertFalse(p.products["gw-123"]["name_complete"])
+        rows = [{"id": "one", "name_en": "Dankhold Tro", "faction_name": "Gloomspite Gitz"}]
+        self.assertEqual(m.candidates(rows, p.products)[0]["status"], "missing")
+
+    def test_repair_saved_html_preserves_checkpoint_progress(self):
+        p = m.Listing(FACTION)
+        p.feed(PAGE)
+        product = {**p.products["gw-123"], "name": "[type=mini_finished]"}
+        state = {"products": {FACTION + ":gw-123": product},
+                 "visited": [URL], "pending": {FACTION: [URL + "/page-2"]}}
+        with tempfile.TemporaryDirectory() as d:
+            html = pathlib.Path(d) / "saved.html"
+            html.write_text(f'<link rel="canonical" href="{URL}">' + PAGE)
+            target = pathlib.Path(d) / "checkpoint.json"
+            with patch.object(m, "Source", side_effect=AssertionError("network")):
+                self.assertEqual(m.repair_html(state, target, [FACTION], [html]), 1)
+                self.assertEqual(m.repair_html(state, target, [FACTION], [html]), 0)
+            self.assertEqual(state["products"][FACTION + ":gw-123"]["name"], "Dankhold Troggoth")
+            self.assertEqual(state["products"][FACTION + ":gw-123"]["image_url"], product["image_url"])
+            self.assertEqual(state["visited"], [URL])
+            self.assertEqual(state["pending"], {FACTION: [URL + "/page-2"]})
+
+    def test_existing_references_are_not_candidates(self):
+        rows = [{"id": id_, "name_en": "Mollog", "faction_name": "Gloomspite Gitz"}
+                for id_ in ("saved", "missing")]
+        products = {"mob": {"product_id": "gw-123", "name": "Mollog's Mob", "faction": FACTION}}
+        report = m.candidates(rows, products, {"saved"})
+        self.assertEqual([r["status"] for r in report], ["existing", "review"])
+        self.assertEqual(report[0]["candidates"], [])
+        self.assertEqual(report[1]["candidates"][0]["product_id"], "gw-123")
+        # Previous approvals for a saved reference should be harmless.
+        importer = object.__new__(m.ImageImporter)
+        importer.existing = {"saved"}
+        importer.results = {}
+        with patch.object(importer, "record") as record:
+            importer.apply(report, {"saved": "gw-123"})
+        self.assertEqual(record.call_args.args[2], "existing")
+
     def test_wrong_product(self):
         p=m.Listing(FACTION);p.feed(PAGE.replace('href="/sets/gw-123"','href="/sets/gw-456"'))
         self.assertFalse(p.products)

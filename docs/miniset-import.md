@@ -1,5 +1,5 @@
 # Miniset — enriquecimiento privado de referencias AoS
-Opcional y separado de Wahapedia. Las rutas públicas de facción muestran 20 productos por página, incluyendo título completo, código y URL de foto. No se usa /search/ ni se eluden bloqueos. Se consulta robots.txt, se espera al menos 10 s completos desde el final de una petición hasta iniciar la siguiente, o más si robots.txt lo indica, y se detiene ante restricciones. Una ficha de juego puede apuntar a varios kits; nunca se elige arbitrariamente uno. El índice local contiene referencias, no fotografías.
+Opcional y separado de Wahapedia. Las rutas públicas de facción muestran productos por página, con título visible, código y URL de foto. No se usa /search/ ni se eluden bloqueos. Se consulta robots.txt, se espera al menos 10 s completos desde el final de una petición hasta iniciar la siguiente, o más si robots.txt lo indica, y se detiene ante restricciones. Una ficha de juego puede apuntar a varios kits; nunca se elige arbitrariamente uno. El índice local contiene referencias, no fotografías.
 
 ## Primera noche
 Una vez fusionada esta PR y aplicadas las migraciones, ejecuta desde la raíz del repositorio en tu Mac (zsh):
@@ -56,7 +56,33 @@ Tras actualizar el script, calcula un informe a partir del checkpoint existente:
 python3 scripts/import-miniset.py --report-only
 ```
 
-Nunca se consulta Miniset en este modo. Las coincidencias exactas y ambiguas mantienen
+Nunca se consulta Miniset en este modo. Se consulta Supabase para excluir
+miniaturas con una referencia disponible: aparecen como `existing` y sin
+candidatos (ni en revisión ni en coincidencias exactas). El informe final
+también cuenta las imágenes añadidas durante la ejecución.
+
+### Reparar títulos del índice antiguo
+
+El atributo `title` del enlace de fotografía puede contener etiquetas como
+`[type=mini_finished]`, no el nombre del producto. El extractor usa ahora
+el texto del enlace del producto y descarta títulos incompletos salvo que
+una descripción completa coherente permita recuperarlos. Las entradas antiguas
+con etiquetas de fotografía no se consideran candidatas.
+
+Si tienes una página de listado de Miniset guardada como HTML:
+
+```sh
+python3 scripts/import-miniset.py --repair-html "/ruta/pagina.html"
+```
+
+Puedes repetir `--repair-html` para varias páginas. Corrige por código de producto
+los nombres ya indexados de la facción indicada en la URL canónica del HTML,
+sin descargar imágenes, contactar Miniset ni modificar las páginas visitadas
+o pendientes. Para las demás entradas antiguas, usa otras páginas guardadas o
+`--refresh --faction "Gloomspite Gitz"` cuando esté permitido volver a rastrear
+la fuente. No se eliminan las imágenes ya asociadas en Supabase.
+
+ Las coincidencias exactas y ambiguas mantienen
 su criterio anterior. El estado `review` incorpora además variantes de singular/plural,
 prefijos de facción, anotaciones de cantidad o edición, palabras unidas/separadas,
 orden de palabras, nombres parcialmente compartidos y pequeñas diferencias ortográficas.
