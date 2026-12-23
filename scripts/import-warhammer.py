@@ -24,7 +24,7 @@ PHOTO = re.compile(r"/app/resources/catalog/product/920x950/(\d{11})_[A-Za-z0-9_
 CARD = 'main [id="base"]'
 ALLIANCES = {
     "Order": ["Cities of Sigmar", "Daughters of Khaine", "Fyreslayers", "Idoneth Deepkin", "Kharadron Overlords", "Lumineth Realm-lords", "Seraphon", "Stormcast Eternals", "Sylvaneth"],
-    "Chaos": ["Blades of Khorne", "Disciples of Tzeentch", "Hedonites of Slaanesh", "Maggotkin of Nurgle", "Skaven", "Slaves to Darkness"],
+    "Chaos": ["Blades of Khorne", "Disciples of Tzeentch", "Hedonites of Slaanesh", "Helsmiths of Hashut", "Maggotkin of Nurgle", "Skaven", "Slaves to Darkness"],
     "Destruction": ["Gloomspite Gitz", "Ogor Mawtribes", "Orruk Warclans", "Sons of Behemat"],
     "Death": ["Flesh-eater Courts", "Nighthaunt", "Ossiarch Bonereapers", "Soulblight Gravelords"],
 }
@@ -168,7 +168,7 @@ class ImageImporter(shared.ImageImporter):
         return image.geturl(), page.geturl()
 
 
-def fetch_faction(faction, source, headed=False):
+def fetch_faction(faction, source, headed=True):
     from playwright.sync_api import sync_playwright
     if faction not in FACTIONS:
         raise RuntimeError("No verified store faction mapping: " + faction)
@@ -271,7 +271,7 @@ def main():
     parser.add_argument("--catalog-json", type=Path, help="Local list of id/name_en/faction_name rows for offline testing")
     parser.add_argument("--products-json", type=Path, help="Offline raw card data captured for exactly one selected faction")
     parser.add_argument("--listing-html", type=Path, help="Audit a complete, manually saved HTML-only store listing without contacting Warhammer")
-    parser.add_argument("--headed", action="store_true", help="Display Chromium for navigation diagnostics; access restrictions still stop the run")
+    parser.add_argument("--headed", action="store_true", default=True, help="Display Chromium (default; retained for backward compatibility)")
     parser.add_argument("--delay", type=int, default=20)
     parser.add_argument("--refresh", action="store_true")
     parser.add_argument("--report-only", action="store_true")
@@ -307,6 +307,10 @@ def main():
             raise RuntimeError("No catalogue rows selected")
         existing = shared.existing_references(db) if db else {r["id"] for r in rows if r.get("has_reference_image")}
         parents = sorted({shared.slug(r["faction_name"]) for r in rows if r["id"] not in existing})
+        all_factions = {shared.slug(r["faction_name"]) for r in rows}
+        print(f"Skipping {sum(r['id'] in existing for r in rows)} miniatures with existing references", flush=True)
+        for f in sorted(all_factions - set(parents)):
+            print(f"Skipping faction {f}: all references already exist", flush=True)
         checkpoint = directory / "checkpoint.json"
         state = json.loads(checkpoint.read_text()) if checkpoint.exists() else {}
         source = None
@@ -341,8 +345,15 @@ def main():
         def apply_exact():
             if args.apply_exact:
                 result = report()
-                importer.apply(result, {r["id"]: r["candidates"][0]["product_id"] for r in result
-                    if r["status"] == "exact" and state.get(shared.slug(r["faction"]), {}).get("complete")})
+                for faction in parents:
+                    if not state.get(faction, {}).get("complete"):
+                        continue
+                    approvals = {r["id"]: r["candidates"][0]["product_id"] for r in result
+                                 if shared.slug(r["faction"]) == faction and r["status"] == "exact"
+                                 and r["id"] not in importer.results}
+                    if approvals:
+                        print(f"Importing {len(approvals)} exact references for {faction}", flush=True)
+                        importer.apply(result, approvals)
         try:
             if args.apply_review:
                 shared.apply_review(importer, report(), directory / "review-approved.json")
@@ -357,6 +368,7 @@ def main():
                 if not args.report_only:
                     for f in parents:
                         if state.get(f, {}).get("complete") and not args.listing_html:
+                            print(f"Skipping catalogue crawl for {f}: completed index reused", flush=True)
                             continue
                         if args.products_json:
                             products = [product(raw, f) for raw in json.loads(args.products_json.read_text())]
@@ -366,6 +378,7 @@ def main():
                             print("No current store faction mapping:", f, flush=True)
                             continue
                         else:
+                            print(f"Indexing faction {f} (visible Chromium)", flush=True)
                             products = fetch_faction(f, get_source(), headed=args.headed)
                         # Raw JSON captures may be partial. Saved HTML verifies counts and filters.
                         state[f] = {"complete": not bool(args.products_json), "products": products}
