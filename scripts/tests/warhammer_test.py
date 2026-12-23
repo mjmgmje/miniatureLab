@@ -77,6 +77,29 @@ class WarhammerTests(unittest.TestCase):
             self.assertIn("[exact] Dankhold Troggoth → Dankhold Troggoth", indexed.stdout)
             self.assertIn("[existing] Squig Herd", indexed.stdout)
 
+    def test_saved_html_uses_product_link_and_verifies_complete_filtered_page(self):
+        html = f"""
+        <main>
+          <button>Miniature Kit<img alt="Cancel filter chip"></button>
+          <button>Age of Sigmar &gt; Grand Alliance Destruction &gt; Gloomspite Gitz<img alt="Cancel filter chip"></button>
+          <div id="base"><img src="{RAW['image']}" alt="Dankhold Troggoth">
+            <button>Online Only</button>
+            <h3><a href="{RAW['link']}"><span>Dankhold</span> Troggoth</a></h3>
+          </div>
+          <p>Showing <span>1</span> of <span>1</span></p>
+          <script>throw new Error("never execute scripts")</script>
+        </main>"""
+        with tempfile.TemporaryDirectory() as d:
+            f = pathlib.Path(d) / "listing.html"
+            f.write_text(html)
+            self.assertEqual(m.saved_products(f, FACTION), [m.product(RAW, FACTION)])
+            for broken in (html.replace("Gloomspite Gitz", "Orruk Warclans"),
+                           html.replace("of <span>1", "of <span>2"),
+                           html.replace("<span>Dankhold</span> Troggoth", "[type=mini_finished]")):
+                f.write_text(broken)
+                with self.assertRaises(ValueError):
+                    m.saved_products(f, FACTION)
+
 
 if __name__ == '__main__':
     unittest.main()
