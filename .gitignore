@@ -37,3 +37,5 @@ supabase/.branches
 
 # Private, local image import reports and checkpoints
 /.miniset-import/
+
+/.warhammer-import/
