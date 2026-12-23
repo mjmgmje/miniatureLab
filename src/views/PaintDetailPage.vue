@@ -36,45 +36,25 @@
       </div>
 
       <template v-if="!paint.paintId">
-        <label class="ml-paint-field">
-          <span>{{ t('paints.name') }}</span>
-          <input v-model="name" type="text">
-        </label>
-        <label class="ml-paint-field">
-          <span>{{ t('paints.brand') }}</span>
-          <input v-model="brand" type="text">
-        </label>
-        <label class="ml-paint-field">
-          <span>{{ t('paints.reference') }}</span>
-          <input v-model="reference" type="text">
-        </label>
-        <label class="ml-paint-field">
-          <span>{{ t('paints.hex') }}</span>
-          <input v-model="hex" type="text" placeholder="#RRGGBB">
-        </label>
+        <FormField v-model="name" :label="t('paints.name')" />
+        <FormField v-model="brand" :label="t('paints.brand')" />
+        <FormField v-model="reference" :label="t('paints.reference')" />
+        <FormField v-model="hex" :label="t('paints.hex')" placeholder="#RRGGBB" />
       </template>
 
-      <div class="ml-paint-field">
-        <span>{{ t('paints.status') }}</span>
-        <button
-          class="ml-paint-status-field"
-          type="button"
-          @click="statusOpen = true"
-        >
-          <span class="ml-status-dot" :data-status="status" />
-          <span>{{ t(`paintStatusLabel.${status}`) }}</span>
-          <ion-icon :icon="chevronDownOutline" aria-hidden="true" />
-        </button>
-      </div>
+      <PickerField
+        :label="t('paints.status')"
+        :value="t(`paintStatusLabel.${status}`)"
+        :status="status"
+        @open="statusOpen = true"
+      />
 
-      <label class="ml-paint-field">
-        <span>{{ t('paints.notes') }}</span>
-        <textarea
-          v-model="notes"
-          rows="4"
-          :placeholder="t('paints.notesPlaceholder')"
-        />
-      </label>
+      <FormField
+        v-model="notes"
+        :label="t('paints.notes')"
+        :placeholder="t('paints.notesPlaceholder')"
+        multiline
+      />
 
       <p v-if="message" class="ml-note">{{ message }}</p>
 
@@ -121,15 +101,17 @@ import {
   IonIcon,
   onIonViewWillEnter,
 } from '@ionic/vue';
-import { chevronDownOutline, trashOutline } from 'ionicons/icons';
+import { trashOutline } from 'ionicons/icons';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 
 import AppPage from '@/components/AppPage.vue';
 import EmptyState from '@/components/EmptyState.vue';
+import FormField from '@/components/FormField.vue';
 import LoadFade from '@/components/LoadFade.vue';
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue';
+import PickerField from '@/components/PickerField.vue';
 import {
   PAINT_STATUSES,
   paintBrandLabel,

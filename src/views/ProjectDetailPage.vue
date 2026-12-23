@@ -48,28 +48,18 @@
             <span class="ml-muted">{{ t('projects.coverHint') }}</span>
           </template>
         </label>
-        <label class="ml-paint-field">
-          <span>{{ t('projects.name') }}</span>
-          <input v-model="name" type="text">
-        </label>
-        <label class="ml-paint-field">
-          <span>{{ t('projects.description') }}</span>
-          <textarea v-model="description" rows="4" />
-        </label>
-        <div class="ml-paint-field">
-          <span>{{ t('projects.game') }}</span>
-          <button class="ml-paint-status-field" type="button" @click="gameOpen = true">
-            <span>{{ selectedGameName }}</span>
-            <ion-icon :icon="chevronDownOutline" aria-hidden="true" />
-          </button>
-        </div>
-        <div class="ml-paint-field">
-          <span>{{ t('projects.faction') }}</span>
-          <button class="ml-paint-status-field" type="button" @click="factionOpen = true">
-            <span>{{ selectedFactionName }}</span>
-            <ion-icon :icon="chevronDownOutline" aria-hidden="true" />
-          </button>
-        </div>
+        <FormField v-model="name" :label="t('projects.name')" />
+        <FormField v-model="description" :label="t('projects.description')" multiline />
+        <PickerField
+          :label="t('projects.game')"
+          :value="selectedGameName"
+          @open="gameOpen = true"
+        />
+        <PickerField
+          :label="t('projects.faction')"
+          :value="selectedFactionName"
+          @open="factionOpen = true"
+        />
         <p v-if="message" class="ml-note">{{ message }}</p>
         <button class="ml-btn-primary" type="button" :disabled="busy" @click="onSave">
           {{ t('paints.saveChanges') }}
@@ -88,34 +78,19 @@
           :title="t('projects.noMiniatures')"
           :body="t('projects.noMiniaturesBody')"
         />
-        <article
+        <ItemCard
           v-for="item in members"
           :key="item.id"
-          class="ml-surface ml-catalog-card is-compact"
-        >
-          <router-link class="ml-collection-card" :to="`/tabs/collection/${item.id}`">
-            <img
-              v-if="collectionStore.imageUrls[item.id]"
-              class="ml-thumb"
-              :src="collectionStore.imageUrls[item.id]"
-              :alt="collectionDisplayName(item, locale)"
-            >
-            <div v-else class="ml-thumb ml-thumb-fallback">{{ t(`status.${item.status}`) }}</div>
-            <div>
-              <h2>{{ collectionDisplayName(item, locale) }}</h2>
-              <p class="ml-muted">{{ t(`status.${item.status}`) }}</p>
-            </div>
-          </router-link>
-          <button
-            class="ml-catalog-add"
-            type="button"
-            :disabled="busy"
-            :aria-label="t('projects.removeMiniature')"
-            @click="onRemove(item.id)"
-          >
-            <ion-icon :icon="removeOutline" aria-hidden="true" />
-          </button>
-        </article>
+          :title="collectionDisplayName(item, locale)"
+          :subtitle="t(`status.${item.status}`)"
+          :to="`/tabs/collection/${item.id}`"
+          :image-src="collectionStore.imageUrls[item.id]"
+          :fallback="t(`status.${item.status}`)"
+          trailing="remove"
+          :action-label="t('projects.removeMiniature')"
+          :action-disabled="busy"
+          @action="onRemove(item.id)"
+        />
       </section>
 
       <section class="ml-stack">
@@ -138,37 +113,19 @@
           :title="t('collection.emptyFilteredTitle')"
           :body="t('collection.emptyFilteredBody')"
         />
-        <article
+        <ItemCard
           v-for="item in visibleAvailable"
           :key="`add-${item.id}`"
-          class="ml-surface ml-catalog-card is-compact"
-        >
-          <router-link class="ml-collection-card" :to="`/tabs/collection/${item.id}`">
-            <img
-              v-if="collectionStore.imageUrls[item.id]"
-              class="ml-thumb"
-              :src="collectionStore.imageUrls[item.id]"
-              :alt="collectionDisplayName(item, locale)"
-            >
-            <div v-else class="ml-thumb ml-thumb-fallback">{{ t(`status.${item.status}`) }}</div>
-            <div>
-              <h2>{{ collectionDisplayName(item, locale) }}</h2>
-              <p class="ml-muted">
-                {{ t(`status.${item.status}`) }}
-                <span v-if="item.projectName"> · {{ item.projectName }}</span>
-              </p>
-            </div>
-          </router-link>
-          <button
-            class="ml-catalog-add"
-            type="button"
-            :disabled="busy"
-            :aria-label="t('projects.addToProject')"
-            @click="onAdd(item.id)"
-          >
-            <ion-icon :icon="addOutline" aria-hidden="true" />
-          </button>
-        </article>
+          :title="collectionDisplayName(item, locale)"
+          :subtitle="availableSubtitle(item)"
+          :to="`/tabs/collection/${item.id}`"
+          :image-src="collectionStore.imageUrls[item.id]"
+          :fallback="t(`status.${item.status}`)"
+          trailing="add"
+          :action-label="t('projects.addToProject')"
+          :action-disabled="busy"
+          @action="onAdd(item.id)"
+        />
       </section>
     </template>
     </LoadFade>
@@ -203,10 +160,7 @@ import {
   onIonViewWillEnter,
 } from '@ionic/vue';
 import {
-  addOutline,
-  chevronDownOutline,
   imageOutline,
-  removeOutline,
   trashOutline,
 } from 'ionicons/icons';
 import { computed, ref } from 'vue';
@@ -215,8 +169,11 @@ import { useRoute, useRouter } from 'vue-router';
 
 import AppPage from '@/components/AppPage.vue';
 import EmptyState from '@/components/EmptyState.vue';
+import FormField from '@/components/FormField.vue';
+import ItemCard from '@/components/ItemCard.vue';
 import LoadFade from '@/components/LoadFade.vue';
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue';
+import PickerField from '@/components/PickerField.vue';
 import SearchFilterBar from '@/components/SearchFilterBar.vue';
 import { useProjectTaxonomy } from '@/composables/useProjectTaxonomy';
 import {
@@ -224,6 +181,7 @@ import {
   finishedCount,
   projectProgress,
 } from '@/domain/collection';
+import type { CollectionItem } from '@/domain/collection';
 import type { ProjectRecord } from '@/domain/project';
 import { resolveProjectCoverUrl } from '@/services/projectService';
 import { useAppStore } from '@/stores/app';
@@ -275,6 +233,11 @@ const visibleAvailable = computed(() => {
     collectionDisplayName(item, locale.value).toLocaleLowerCase(locale.value).includes(query),
   );
 });
+function availableSubtitle(item: CollectionItem): string {
+  const status = t(`status.${item.status}`);
+  return item.projectName ? `${status} · ${item.projectName}` : status;
+}
+
 const deleteButtons = computed(() => [
   { text: t('common.cancel'), role: 'cancel' },
   {

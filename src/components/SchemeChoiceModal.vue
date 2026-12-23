@@ -1,25 +1,18 @@
 <template>
-  <ion-modal :is-open="open" @did-dismiss="$emit('close')">
-    <ion-header>
-      <ion-toolbar>
-        <ion-title>{{ t('item.generateAi') }}</ion-title>
-        <ion-buttons slot="end">
-          <button class="ml-modal-close" type="button" @click="$emit('close')">
-            {{ t('common.close') }}
-          </button>
-        </ion-buttons>
-      </ion-toolbar>
-    </ion-header>
-    <ion-content>
-      <div class="ml-choice-modal">
+  <AppModal
+    :open="open"
+    :title="t('item.generateAi')"
+    :close-label="t('common.close')"
+    @close="$emit('close')"
+  >
+    <div class="ml-choice-modal">
         <div v-if="loading" class="ml-choice-loading">
-          <img
-            v-if="imageUrl"
-            class="ml-choice-loading-image"
+          <DetailHero
+            variant="choice"
             :src="imageUrl"
             :alt="t('item.generatingAi')"
-          >
-          <div v-else class="ml-choice-loading-image ml-detail-hero-empty">{{ t('item.noImage') }}</div>
+            :empty-label="t('item.noImage')"
+          />
           <ion-spinner name="crescent" />
           <p class="ml-note">{{ t('item.generatingAi') }}</p>
         </div>
@@ -108,25 +101,17 @@
       >
         <ion-icon :icon="chevronForwardOutline" />
       </button>
-    </ion-content>
-  </ion-modal>
+  </AppModal>
 </template>
 
 <script setup lang="ts">
-import {
-  IonButtons,
-  IonContent,
-  IonHeader,
-  IonIcon,
-  IonModal,
-  IonSpinner,
-  IonTitle,
-  IonToolbar,
-} from '@ionic/vue';
+import { IonIcon, IonSpinner } from '@ionic/vue';
 import { chevronBackOutline, chevronForwardOutline } from 'ionicons/icons';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import AppModal from '@/components/AppModal.vue';
+import DetailHero from '@/components/DetailHero.vue';
 import type { GeneratedPaint, GeneratedSchemeOption } from '@/domain/aiScheme';
 import { normalizePaintHex, resolvePaintHex, type PaintColorSource } from '@/domain/scheme';
 

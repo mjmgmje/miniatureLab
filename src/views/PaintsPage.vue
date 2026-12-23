@@ -37,26 +37,18 @@
           <LoadingSkeleton variant="list" />
         </template>
 
-      <section
+      <ActionEmpty
         v-if="paintsStore.paints.length === 0"
-        class="ml-paints-empty"
-      >
-        <img
-          class="ml-paints-empty-art"
-          src="/paints-empty.png"
-          alt=""
-        >
-        <h2>{{ t('paints.emptyInventoryTitle') }}</h2>
-        <p>{{ t('paints.emptyInventoryBody') }}</p>
-        <router-link class="ml-paints-empty-primary" to="/tabs/paints/catalog">
-          <ion-icon :icon="layersOutline" aria-hidden="true" />
-          {{ t('paints.exploreCatalog') }}
-        </router-link>
-        <router-link class="ml-paints-empty-secondary" to="/tabs/paints/new">
-          <ion-icon :icon="addOutline" aria-hidden="true" />
-          {{ t('paints.addManually') }}
-        </router-link>
-      </section>
+        :title="t('paints.emptyInventoryTitle')"
+        :body="t('paints.emptyInventoryBody')"
+        art="/paints-empty.png"
+        primary-to="/tabs/paints/catalog"
+        :primary-label="t('paints.exploreCatalog')"
+        :primary-icon="layersOutline"
+        secondary-to="/tabs/paints/new"
+        :secondary-label="t('paints.addManually')"
+        :secondary-icon="addOutline"
+      />
 
       <EmptyState
         v-else-if="paintsStore.visiblePaints.length === 0"
@@ -65,41 +57,25 @@
         :body="t('paints.emptyFilteredBody')"
       />
 
-      <section
+      <StatusGroup
         v-for="group in groups"
         :key="group.status"
-        class="ml-group"
+        :label="t(`paintStatus.${group.status}`)"
+        :count="group.paints.length"
+        :status="group.status"
+        :collapsed="Boolean(collapsed[group.status])"
+        @toggle="toggleGroup(group.status)"
       >
-        <button
-          class="ml-group-toggle"
-          type="button"
-          :aria-expanded="!collapsed[group.status]"
-          @click="toggleGroup(group.status)"
-        >
-          <span class="ml-group-label">
-            <span class="ml-status-dot" :data-status="group.status" />
-            {{ t(`paintStatus.${group.status}`) }} ({{ group.paints.length }})
-          </span>
-          <ion-icon :icon="collapsed[group.status] ? chevronDownOutline : chevronUpOutline" />
-        </button>
-
-        <router-link
-          v-for="paint in collapsed[group.status] ? [] : group.paints"
+        <ItemCard
+          v-for="paint in group.paints"
           :key="paint.id"
-          class="ml-surface ml-collection-card"
+          :title="paintDisplayName(paint)"
+          :subtitle="subtitleFor(paint)"
           :to="`/tabs/paints/${paint.id}`"
-        >
-          <span
-            class="ml-paint-swatch"
-            :style="{ background: paintHex(paint) || 'var(--ml-search)' }"
-          />
-          <div>
-            <h2>{{ paintDisplayName(paint) }}</h2>
-            <p class="ml-muted">{{ subtitleFor(paint) }}</p>
-          </div>
-          <ion-icon class="ml-chevron" :icon="chevronForwardOutline" />
-        </router-link>
-      </section>
+          :swatch="paintHex(paint) || 'var(--ml-search)'"
+          trailing="chevron"
+        />
+      </StatusGroup>
       </LoadFade>
     </template>
 
@@ -111,18 +87,12 @@
       @close="filtersOpen = false"
       @clear="resetFilters"
     >
-      <ion-select
+      <FilterSelect
         :label="t('paints.status')"
-        label-placement="stacked"
-        :value="paintsStore.filters.status"
-        interface="popover"
-        @ion-change="onStatus"
-      >
-        <ion-select-option value="all">{{ t('common.all') }}</ion-select-option>
-        <ion-select-option v-for="status in statuses" :key="status" :value="status">
-          {{ t(`paintStatus.${status}`) }}
-        </ion-select-option>
-      </ion-select>
+        :model-value="paintsStore.filters.status"
+        :options="statusFilterOptions"
+        @update:model-value="onStatus"
+      />
     </FilterSheetModal>
 
     <ChoiceSheet
@@ -138,17 +108,12 @@
 <script setup lang="ts">
 import {
   IonIcon,
-  IonSelect,
-  IonSelectOption,
   onIonViewWillEnter,
   onIonViewWillLeave,
 } from '@ionic/vue';
 import {
   addOutline,
   brushOutline,
-  chevronDownOutline,
-  chevronForwardOutline,
-  chevronUpOutline,
   colorPaletteOutline,
   layersOutline,
 } from 'ionicons/icons';
@@ -156,13 +121,17 @@ import { computed, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
+import ActionEmpty from '@/components/ActionEmpty.vue';
 import AppPage from '@/components/AppPage.vue';
 import ChoiceSheet, { type ChoiceSheetOption } from '@/components/ChoiceSheet.vue';
 import EmptyState from '@/components/EmptyState.vue';
+import FilterSelect, { type FilterSelectOption } from '@/components/FilterSelect.vue';
 import FilterSheetModal from '@/components/FilterSheetModal.vue';
+import ItemCard from '@/components/ItemCard.vue';
 import LoadFade from '@/components/LoadFade.vue';
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue';
 import SearchFilterBar from '@/components/SearchFilterBar.vue';
+import StatusGroup from '@/components/StatusGroup.vue';
 import {
   PAINT_STATUSES,
   groupUserPaintsByStatus,
@@ -197,6 +166,11 @@ const countLabel = computed(() => {
   const count = paintsStore.paints.length;
   return count === 1 ? t('paints.countOne') : t('paints.countMany', { count });
 });
+
+const statusFilterOptions = computed<FilterSelectOption[]>(() => [
+  { value: 'all', label: t('common.all') },
+  ...statuses.map((status) => ({ value: status, label: t(`paintStatus.${status}`) })),
+]);
 
 const addOptions = computed<ChoiceSheetOption[]>(() => [
   {
@@ -247,8 +221,7 @@ function onSearch(value: string): void {
   paintsStore.setFilters({ query: value });
 }
 
-function onStatus(event: CustomEvent<{ value?: string }>): void {
-  const value = event.detail.value ?? 'all';
+function onStatus(value: string): void {
   paintsStore.setFilters({ status: value === 'all' || !isPaintStatus(value) ? 'all' : value });
 }
 

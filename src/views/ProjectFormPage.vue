@@ -11,28 +11,18 @@
       :body="t('projects.supabaseMissing')"
     />
     <form v-else class="ml-paint-edit" @submit.prevent="onSubmit">
-      <label class="ml-paint-field">
-        <span>{{ t('projects.name') }}</span>
-        <input v-model="name" type="text">
-      </label>
-      <label class="ml-paint-field">
-        <span>{{ t('projects.description') }}</span>
-        <textarea v-model="description" rows="4" />
-      </label>
-      <div class="ml-paint-field">
-        <span>{{ t('projects.game') }}</span>
-        <button class="ml-paint-status-field" type="button" @click="gameOpen = true">
-          <span>{{ selectedGameName }}</span>
-          <ion-icon :icon="chevronDownOutline" aria-hidden="true" />
-        </button>
-      </div>
-      <div class="ml-paint-field">
-        <span>{{ t('projects.faction') }}</span>
-        <button class="ml-paint-status-field" type="button" @click="factionOpen = true">
-          <span>{{ selectedFactionName }}</span>
-          <ion-icon :icon="chevronDownOutline" aria-hidden="true" />
-        </button>
-      </div>
+      <FormField v-model="name" :label="t('projects.name')" />
+      <FormField v-model="description" :label="t('projects.description')" multiline />
+      <PickerField
+        :label="t('projects.game')"
+        :value="selectedGameName"
+        @open="gameOpen = true"
+      />
+      <PickerField
+        :label="t('projects.faction')"
+        :value="selectedFactionName"
+        @open="factionOpen = true"
+      />
       <p v-if="formError" class="ml-note">{{ formError }}</p>
       <button class="ml-btn-primary" type="submit" :disabled="busy">
         {{ t('common.save') }}
@@ -55,14 +45,15 @@
 </template>
 
 <script setup lang="ts">
-import { IonActionSheet, IonIcon, onIonViewWillEnter } from '@ionic/vue';
-import { chevronDownOutline } from 'ionicons/icons';
+import { IonActionSheet, onIonViewWillEnter } from '@ionic/vue';
 import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
 import AppPage from '@/components/AppPage.vue';
 import EmptyState from '@/components/EmptyState.vue';
+import FormField from '@/components/FormField.vue';
+import PickerField from '@/components/PickerField.vue';
 import { useProjectTaxonomy } from '@/composables/useProjectTaxonomy';
 import { validateProjectName } from '@/domain/project';
 import { useCollectionStore } from '@/stores/collection';

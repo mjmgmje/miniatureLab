@@ -142,25 +142,84 @@ ion-tab-button.tab-selected {
   gap: 10px;
 }
 
-.ml-card {
+.ml-item-card {
   display: grid;
-  grid-template-columns: 72px 1fr;
-  gap: 12px;
-  padding: 12px;
-  align-items: center;
+  min-width: 0;
   text-decoration: none;
   color: inherit;
 }
 
-.ml-card-body {
-  display: grid;
-  gap: 4px;
+.ml-item-card.has-action {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
 }
 
-.ml-card h2,
-.ml-card h3 {
+.ml-item-card-main {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  min-width: 0;
+  padding: 10px 12px;
+  text-decoration: none;
+  color: inherit;
+}
+
+.ml-item-card.has-chevron .ml-item-card-main {
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+}
+
+.ml-item-card.has-action .ml-item-card-main {
+  padding: 10px 0;
+}
+
+.ml-item-card .ml-thumb,
+.ml-item-card .ml-paint-swatch {
+  width: 56px;
+  height: 56px;
+}
+
+.ml-item-card.is-project .ml-item-card-main {
+  grid-template-columns: 72px minmax(0, 1fr);
+  padding: 12px;
+}
+
+.ml-item-card.is-project .ml-thumb {
+  width: 72px;
+  height: 72px;
+}
+
+.ml-item-card.is-dense .ml-item-card-main {
+  grid-template-columns: 48px minmax(0, 1fr);
+}
+
+.ml-item-card.is-dense .ml-paint-swatch {
+  width: 48px;
+  height: 48px;
+}
+
+.ml-item-card.is-dense p {
+  font-size: 0.85rem;
+}
+
+.ml-item-card-copy {
+  min-width: 0;
+}
+
+.ml-item-card h2,
+.ml-item-card h3 {
   margin: 0;
   font-size: 1rem;
+}
+
+.ml-item-card p {
+  margin: 2px 0 0;
+}
+
+.ml-item-card .ml-progress {
+  margin-top: 4px;
 }
 
 .ml-thumb {
@@ -782,8 +841,7 @@ ion-item {
   margin-top: 6px;
 }
 
-.ml-paints-empty,
-.ml-collection-empty {
+.ml-action-empty {
   display: grid;
   justify-items: center;
   gap: 10px;
@@ -791,28 +849,24 @@ ion-item {
   text-align: center;
 }
 
-.ml-paints-empty-art {
+.ml-action-empty-art {
   width: min(240px, 72vw);
   height: auto;
   display: block;
 }
 
-.ml-paints-empty h2,
-.ml-collection-empty h2 {
+.ml-action-empty h2 {
   margin: 8px 0 0;
   font-size: 1.35rem;
 }
 
-.ml-paints-empty p,
-.ml-collection-empty p {
+.ml-action-empty p {
   margin: 0 0 8px;
   color: var(--ml-text-muted);
 }
 
-.ml-paints-empty-primary,
-.ml-paints-empty-secondary,
-.ml-collection-empty-primary,
-.ml-collection-empty-secondary {
+.ml-action-empty-primary,
+.ml-action-empty-secondary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -826,51 +880,20 @@ ion-item {
   text-decoration: none;
 }
 
-.ml-paints-empty-primary,
-.ml-collection-empty-primary {
+.ml-action-empty-primary {
   background: var(--ml-plus);
   color: #fff;
 }
 
-.ml-paints-empty-secondary,
-.ml-collection-empty-secondary {
+.ml-action-empty-secondary {
   border: 1.5px solid var(--ml-plus);
   background: transparent;
   color: var(--ml-plus);
 }
 
-.ml-paints-empty-primary ion-icon,
-.ml-paints-empty-secondary ion-icon,
-.ml-collection-empty-primary ion-icon,
-.ml-collection-empty-secondary ion-icon {
+.ml-action-empty-primary ion-icon,
+.ml-action-empty-secondary ion-icon {
   font-size: 20px;
-}
-
-.ml-catalog-paint {
-  display: grid;
-  grid-template-columns: 48px minmax(0, 1fr) auto;
-  gap: 12px;
-  align-items: center;
-  padding: 10px 12px;
-}
-
-.ml-catalog-paint .ml-paint-swatch {
-  width: 48px;
-  height: 48px;
-}
-
-.ml-catalog-paint-copy {
-  min-width: 0;
-}
-
-.ml-catalog-paint h2 {
-  margin: 0;
-  font-size: 1rem;
-}
-
-.ml-catalog-paint p {
-  margin: 2px 0 0;
-  font-size: 0.85rem;
 }
 
 .ml-owned-chip {
@@ -976,6 +999,7 @@ ion-item {
   text-align: left;
 }
 
+.ml-paint-status-field .ml-picker-value,
 .ml-paint-status-field span:nth-child(2) {
   flex: 1;
 }
@@ -1033,34 +1057,9 @@ ion-item {
   gap: 8px;
 }
 
-.ml-catalog-card {
-  display: grid;
-  gap: 10px;
-  padding: 0 12px 12px;
-}
-
-.ml-catalog-card .ml-collection-card {
-  padding: 10px 0 0;
-}
-
-.ml-catalog-card.is-compact {
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px;
-  padding: 0 12px;
-}
-
-.ml-catalog-card.is-compact .ml-collection-card {
-  padding: 10px 0;
-}
-
 .ml-section-title {
   margin: 4px 0 0;
   font-size: 1.05rem;
-}
-
-.ml-collection-card p {
-  margin: 2px 0 0;
 }
 
 .ml-chevron {
@@ -1864,32 +1863,55 @@ ion-item {
 }
 
 .ml-scheme-editor-footer .ml-btn-primary,
-.ml-name-sheet .ml-btn-primary {
+.ml-bottom-sheet.is-name .ml-btn-primary {
   min-height: 48px;
   background: var(--ml-chrome);
 }
 
-.ml-name-sheet-backdrop {
+.ml-bottom-sheet-backdrop {
   position: fixed;
-  inset: 0;
   z-index: 40000;
   display: flex;
   align-items: flex-end;
   justify-content: center;
+}
+
+.ml-bottom-sheet-backdrop.is-name {
+  inset: 0;
   background: rgba(12, 10, 14, 0.48);
 }
 
-.ml-name-sheet {
+.ml-bottom-sheet-backdrop.is-choice {
+  inset: 0 0 calc(70px + env(safe-area-inset-bottom, 0px));
+  background: rgba(12, 10, 14, 0.42);
+}
+
+.ml-bottom-sheet {
   width: 100%;
   display: grid;
+  color: var(--ml-text);
+}
+
+.ml-bottom-sheet.is-name {
   gap: 14px;
   padding: 10px 16px calc(16px + env(safe-area-inset-bottom, 0px));
   border-radius: 22px 22px 0 0;
   background: var(--ml-bg);
-  color: var(--ml-text);
 }
 
-.ml-name-sheet-handle {
+.ml-bottom-sheet.is-choice {
+  gap: 10px;
+  padding: 10px 16px 18px;
+  border-radius: 24px 24px 0 0;
+  background: #fbf7f4;
+  touch-action: none;
+}
+
+:root[data-theme='grafito'] .ml-bottom-sheet.is-choice {
+  background: #242228;
+}
+
+.ml-bottom-sheet-handle {
   width: 42px;
   height: 4px;
   margin: 2px auto 0;
@@ -1897,19 +1919,32 @@ ion-item {
   background: color-mix(in srgb, var(--ml-text-muted) 45%, transparent);
 }
 
-.ml-name-sheet-head {
+.ml-bottom-sheet.is-choice .ml-bottom-sheet-handle {
+  margin: 2px auto 4px;
+  background: color-mix(in srgb, var(--ml-text-muted) 40%, transparent);
+}
+
+.ml-bottom-sheet-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
 }
 
-.ml-name-sheet-head h2 {
+.ml-bottom-sheet.is-choice .ml-bottom-sheet-head {
+  margin-bottom: 4px;
+}
+
+.ml-bottom-sheet-head h2 {
   margin: 0;
   font-size: 1.2rem;
 }
 
-.ml-name-sheet-close {
+.ml-bottom-sheet.is-choice .ml-bottom-sheet-head h2 {
+  font-size: 1.35rem;
+}
+
+.ml-bottom-sheet-close {
   display: grid;
   place-items: center;
   width: 36px;
@@ -1951,63 +1986,6 @@ ion-item {
   color: var(--ml-plus);
   font: inherit;
   font-weight: 650;
-}
-
-.ml-choice-sheet-backdrop {
-  position: fixed;
-  inset: 0 0 calc(70px + env(safe-area-inset-bottom, 0px));
-  z-index: 40000;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  background: rgba(12, 10, 14, 0.42);
-}
-
-.ml-choice-sheet {
-  width: 100%;
-  display: grid;
-  gap: 10px;
-  padding: 10px 16px 18px;
-  border-radius: 24px 24px 0 0;
-  background: #fbf7f4;
-  color: var(--ml-text);
-  touch-action: none;
-}
-
-:root[data-theme='grafito'] .ml-choice-sheet {
-  background: #242228;
-}
-
-.ml-choice-sheet-handle {
-  width: 42px;
-  height: 4px;
-  margin: 2px auto 4px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--ml-text-muted) 40%, transparent);
-}
-
-.ml-choice-sheet-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 4px;
-}
-
-.ml-choice-sheet-head h2 {
-  margin: 0;
-  font-size: 1.35rem;
-}
-
-.ml-choice-sheet-close {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border: 0;
-  background: transparent;
-  color: var(--ml-text);
-  font-size: 22px;
 }
 
 .ml-choice-sheet-option {

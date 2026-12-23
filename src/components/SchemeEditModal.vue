@@ -1,19 +1,22 @@
 <template>
-  <ion-modal class="ml-scheme-edit-modal" :is-open="open" @did-dismiss="$emit('close')">
-    <ion-header>
-      <ion-toolbar>
-        <ion-buttons slot="start">
-          <ion-button :aria-label="t('common.back')" @click="$emit('close')">
-            <ion-icon slot="icon-only" :icon="arrowBackOutline" />
-          </ion-button>
-        </ion-buttons>
-        <ion-title>{{ title || t('item.editScheme') }}</ion-title>
-        <ion-buttons slot="end">
-          <ion-icon class="ml-scheme-editor-brush" :icon="brushOutline" aria-hidden="true" />
-        </ion-buttons>
-      </ion-toolbar>
-    </ion-header>
-    <ion-content>
+  <AppModal
+    modal-class="ml-scheme-edit-modal"
+    :open="open"
+    :title="title || t('item.editScheme')"
+    @close="$emit('close')"
+  >
+    <template #start>
+      <ion-buttons slot="start">
+        <ion-button :aria-label="t('common.back')" @click="$emit('close')">
+          <ion-icon slot="icon-only" :icon="arrowBackOutline" />
+        </ion-button>
+      </ion-buttons>
+    </template>
+    <template #end>
+      <ion-buttons slot="end">
+        <ion-icon class="ml-scheme-editor-brush" :icon="brushOutline" aria-hidden="true" />
+      </ion-buttons>
+    </template>
       <div class="ml-scheme-editor">
         <section class="ml-surface ml-scheme-name-card">
           <label class="ml-scheme-name-label">
@@ -190,7 +193,7 @@
 
         <p v-if="message && !nameSheetOpen" class="ml-note">{{ message }}</p>
       </div>
-    </ion-content>
+    <template #footer>
     <ion-footer>
       <div class="ml-scheme-editor-footer">
         <button class="ml-btn-primary" type="button" :disabled="busy" @click="$emit('saveScheme')">
@@ -198,7 +201,9 @@
         </button>
       </div>
     </ion-footer>
+    </template>
 
+    <template #overlay>
     <div
       v-if="editorMenuOpen"
       class="ml-scheme-menu-backdrop"
@@ -281,20 +286,17 @@
       :buttons="confirmDeleteButtons"
       @did-dismiss="confirmDeleteOpen = false"
     />
-  </ion-modal>
+    </template>
+  </AppModal>
 </template>
 
 <script setup lang="ts">
 import {
   IonAlert,
+  IonButton,
   IonButtons,
-  IonContent,
   IonFooter,
-  IonHeader,
   IonIcon,
-  IonModal,
-  IonTitle,
-  IonToolbar,
 } from '@ionic/vue';
 import {
   arrowBackOutline,
@@ -314,6 +316,7 @@ import {
 import { computed, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import AppModal from '@/components/AppModal.vue';
 import NameSheet from '@/components/NameSheet.vue';
 import SchemePaintPicker from '@/components/SchemePaintPicker.vue';
 import { buildPaintChoices, type PaintChoice } from '@/domain/paintChoices';
