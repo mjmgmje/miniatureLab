@@ -17,7 +17,7 @@ spec.loader.exec_module(shared)
 BASE = "https://www.warhammer.com"
 # This public category URL initially loads the Age of Sigmar catalogue. The
 # actual faction must be selected and verified, not inferred from the URL.
-START = BASE + "/en-GB/shop/age-of-sigmar"
+START = BASE + "/en-GB/shop/age-of-sigmar/destruction/gloomspite-gitz"  # live-tested catalogue entry point
 PAGE = re.compile(r"/en-GB/shop/([A-Za-z0-9:-]+)")
 PHOTO = re.compile(r"/app/resources/catalog/product/920x950/(\d{11})_[A-Za-z0-9_.-]+\.(?:jpg|jpeg|png|webp)", re.I)
 CARD = 'main [id="base"]'
@@ -109,10 +109,13 @@ def fetch_faction(faction, source):
                     raise RuntimeError("Access challenge; stopping without attempting to bypass")
             shared.check_cooldown(source.cooldown_path)
             pause()
+            print(f"Opening Warhammer catalogue: {START}", flush=True)
             response = page.goto(START, wait_until="domcontentloaded", timeout=60000)
+            status = response.status if response is not None else None
+            print(f"Catalogue response: HTTP {status} — {page.url}", flush=True)
             pause()
             if response is None or response.status >= 400:
-                raise RuntimeError("Unable to load public catalogue")
+                raise RuntimeError(f"Unable to load public catalogue: HTTP {status} — {page.url}")
             page.locator(CARD).first.wait_for(timeout=30000)
             reject = page.get_by_role("button", name="Reject Cookies", exact=True)
             if reject.is_visible():
@@ -139,7 +142,16 @@ def fetch_faction(faction, source):
                 if shown != len(cards) or not cards:
                     raise RuntimeError("Inconsistent catalogue result count")
                 return cards, shown, total
+            printed = set()
+            def show_titles(cards, shown, total):
+                print(f"{label}: {shown}/{total} products visible", flush=True)
+                for raw in cards:
+                    p = product(raw, faction)
+                    if p["product_id"] not in printed:
+                        printed.add(p["product_id"])
+                        print(f"  GW TITLE: {p['name']} [{p['product_id']}]", flush=True)
             cards, shown, total = read()
+            show_titles(cards, shown, total)
             while shown < total:
                 previous = shown
                 page.locator("#show-more").click()
@@ -147,6 +159,7 @@ def fetch_faction(faction, source):
                 cards, shown, total = read()
                 if shown <= previous:
                     raise RuntimeError("Pagination did not advance")
+                show_titles(cards, shown, total)
             products = [product(raw, faction) for raw in cards]
             if len({p["product_id"] for p in products}) != len(products):
                 raise RuntimeError("Duplicate product-page identifiers; investigate before import")
@@ -165,6 +178,7 @@ def main():
     parser.add_argument("--delay", type=int, default=20)
     parser.add_argument("--refresh", action="store_true")
     parser.add_argument("--report-only", action="store_true")
+    parser.add_argument("--show-names", action="store_true", help="Print all Wahapedia names and actual candidate titles (default for a single faction)")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--apply-exact", action="store_true")
     modes.add_argument("--apply-review", action="store_true")
@@ -207,13 +221,21 @@ def main():
         def report():
             products = {p["faction"] + ":" + p["product_id"]: p for value in state.values() for p in value["products"]}
             result = shared.candidates(rows, products, existing | (importer.existing if importer else set()))
+            for row in result:
+                if row["status"] == "missing" and shared.slug(row["faction"]) not in state:
+                    row["status"] = "not_indexed"
             shared.atomic(directory / "report.json", result)
             return result
         def audit():
             selected = [p for f in parents for p in state.get(f, {}).get("products", [])]
             shared.atomic(directory / "products.json", selected)
             result = report()
-            print({s: sum(r["status"] == s for r in result) for s in ("exact", "review", "ambiguous", "missing", "existing")}, flush=True)
+            if args.show_names or (args.faction and len(args.faction) == 1):
+                print("\nWahapedia → Games Workshop name comparison:", flush=True)
+                for row in result:
+                    values = " | ".join(p["name"] for p in row["candidates"]) or "—"
+                    print(f"  [{row['status']}] {row['name']} → {values}", flush=True)
+            print({s: sum(r["status"] == s for r in result) for s in ("exact", "review", "ambiguous", "missing", "existing", "not_indexed")}, flush=True)
             return result
         def apply_exact():
             if args.apply_exact:
@@ -245,8 +267,9 @@ def main():
                         # Offline captures may be partial; never mark complete.
                         state[f] = {"complete": not bool(args.products_json), "products": products}
                         shared.atomic(checkpoint, state)
-                        for p in products:
-                            print(f"{f}: {p['name']} [{p['product_id']}]")
+                        if args.products_json:
+                            for p in products:
+                                print(f"{f}: {p['name']} [{p['product_id']}]", flush=True)
                         apply_exact()
         finally:
             audit()
@@ -262,3 +285,4 @@ if __name__ == "__main__":
     except Exception as error:
         print("Stopped safely:", error, file=sys.stderr)
         sys.exit(1)
+
