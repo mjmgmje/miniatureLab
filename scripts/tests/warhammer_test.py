@@ -1,0 +1,58 @@
+import importlib.util
+import pathlib
+import unittest
+from unittest.mock import patch
+
+spec = importlib.util.spec_from_file_location('warhammer', pathlib.Path(__file__).parents[1] / 'import-warhammer.py')
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+FACTION = 'gloomspite-gitz'
+RAW = dict(name='Dankhold Troggoth', alt='Dankhold Troggoth',
+           link='/en-GB/shop/Gloomspite-Gitz-Dankhold-Troggoth-2019',
+           image='/app/resources/catalog/product/920x950/99120209153_GloomspiteGitzDANKHOLDTROGGOTHCharacterREPACKAGED1.jpg?fm=webp&w=320&h=330')
+
+
+class WarhammerTests(unittest.TestCase):
+    def test_title_and_image(self):
+        p = m.product(RAW, FACTION)
+        self.assertEqual(p['name'], 'Dankhold Troggoth')
+        self.assertEqual(p['sku'], '99120209153')
+        self.assertEqual(p['product_id'], 'gloomspite-gitz-dankhold-troggoth-2019')
+        self.assertNotIn('?', p['image_url'])
+        self.assertEqual(m.ImageImporter.validate_selected(None, p, p['product_id']), (p['image_url'], p['page_url']))
+
+    def test_tags_and_truncated_names_fail(self):
+        for name in ('[type=mini_finished]', 'Dankhold Tro...', '', 'Online Only'):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                m.product({**RAW, 'name': name}, FACTION)
+
+    def test_shared_sku_different_builds(self):
+        a = m.product(RAW, FACTION)
+        b = m.product(dict(name='Dankhold Troggboss', alt='Dankhold Troggboss',
+            link='/en-GB/shop/Gloomspite-Gitz-Dankhold-Troggboss-2019',
+            image=RAW['image'].replace('REPACKAGED1', 'REPACKAGED2')), FACTION)
+        self.assertEqual(a['sku'], b['sku'])
+        self.assertNotEqual(a['product_id'], b['product_id'])
+        self.assertNotEqual(a['image_url'], b['image_url'])
+        rows = [dict(id=str(i), name_en=p['name'], faction_name='Gloomspite Gitz') for i,p in enumerate([a,b])]
+        report = m.shared.candidates(rows, {'a': a, 'b': b}, {'0'})
+        self.assertEqual([r['status'] for r in report], ['existing', 'exact'])
+        self.assertEqual(report[0]['candidates'], [])
+        self.assertEqual(report[1]['candidates'], [b])
+
+    def test_other_host_rejected(self):
+        with self.assertRaises(ValueError):
+            m.product({**RAW, 'image': 'https://evil.test'+RAW['image']}, FACTION)
+
+    def test_existing_approval_never_downloads(self):
+        importer = object.__new__(m.ImageImporter)
+        importer.existing = {'saved'}
+        importer.results = {}
+        with patch.object(importer, 'record') as record, patch.object(importer, 'read_image') as read:
+            importer.apply([dict(id='saved', name='Dankhold Troggoth', candidates=[])], {'saved': 'old'})
+        read.assert_not_called()
+        self.assertEqual(record.call_args.args[2], 'existing')
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -192,13 +192,16 @@ def check_cooldown(path):
 
 class Source:
     last = None  # monotonic timestamp when the preceding request finished
+    base = BASE
+    host = "miniset.net"
+    label = "Miniset"
 
     def __init__(self, min_delay=10, cooldown_path=None):
         self.opener = urllib.request.build_opener(NoRedirect())
         self.min_delay = max(10, min_delay)
         self.delay = self.min_delay
         self.cooldown_path = cooldown_path
-        raw, kind = self.get(BASE + "/robots.txt", check_robots=False)
+        raw, kind = self.get(self.base + "/robots.txt", check_robots=False)
         if kind != "text/plain":
             raise RuntimeError(f"Unexpected robots.txt response: {kind}")
         self.robots = urllib.robotparser.RobotFileParser()
@@ -209,7 +212,7 @@ class Source:
                          *(rate.seconds / rate.requests for rate in rates if rate and rate.requests > 0))
 
     def get(self, url, check_robots=True):
-        if urllib.parse.urlsplit(url).netloc != "miniset.net":
+        if urllib.parse.urlsplit(url).netloc != self.host:
             raise ValueError("Unexpected source host")
         if check_robots and not self.robots.can_fetch(UA, url):
             raise RuntimeError("robots.txt disallows requested URL: " + url)
@@ -217,7 +220,7 @@ class Source:
             check_cooldown(self.cooldown_path)
             if Source.last is not None:
                 time.sleep(max(0, Source.last + self.delay - time.monotonic()))
-            print(f"{datetime.now().astimezone().isoformat(timespec='seconds')} Miniset GET {url}", flush=True)
+            print(f"{datetime.now().astimezone().isoformat(timespec='seconds')} {self.label} GET {url}", flush=True)
             request = urllib.request.Request(url, headers={"User-Agent": UA})
             try:
                 with self.opener.open(request, timeout=30) as response:
@@ -232,13 +235,13 @@ class Source:
                     if self.cooldown_path is not None:
                         atomic(self.cooldown_path, {"until": until, "url": url, "retry_after": header})
                     deadline = datetime.fromtimestamp(until, timezone.utc).astimezone().isoformat()
-                    raise RuntimeError(f"Miniset HTTP 429 at {url}; Retry-After: {header or 'not supplied'}; "
+                    raise RuntimeError(f"{self.label} HTTP 429 at {url}; Retry-After: {header or 'not supplied'}; "
                                        f"stopping until at least {deadline}") from error
-                print(f"Miniset HTTP {error.code}: {url}", file=sys.stderr, flush=True)
+                print(f"{self.label} HTTP {error.code}: {url}", file=sys.stderr, flush=True)
                 raise
             except (OSError, http.client.HTTPException) as error:
                 if attempt == 2 or not temporary_connection_error(error):
-                    raise RuntimeError(f"Miniset request failed at {url}: {error}") from error
+                    raise RuntimeError(f"{self.label} request failed at {url}: {error}") from error
                 print(f"Temporary connection error at {url}: {error}; "
                       f"retry {attempt + 1}/2 in {30 * (2 ** attempt)}s", file=sys.stderr, flush=True)
             finally:
@@ -501,13 +504,24 @@ def existing_references(db):
 
 
 class ImageImporter:
+    provider_slug = "miniset-aos"
+    storage_prefix = "miniset"
+    rpc = "add_miniset_reference"
+
+    def validate_selected(self, selected, product_id):
+        image_url = source_url(selected["image_url"], IMAGE)
+        page_url = source_url(selected["page_url"], PRODUCT)
+        if PRODUCT.fullmatch(urllib.parse.urlsplit(page_url).path).group(1) != product_id or IMAGE.fullmatch(urllib.parse.urlsplit(image_url).path).group(1) != product_id:
+            raise RuntimeError("Product ID does not match source URL")
+        return image_url, page_url
+
     def __init__(self, db, rights_note, results_path, image_dir=None, source_factory=None):
         if not rights_note.strip():
             raise RuntimeError("Supply documented image rights / permission with --rights-note")
         from PIL import Image
         Image.MAX_IMAGE_PIXELS = 30_000_000
-        if len(db.table("catalog_sources", {"slug": "eq.miniset-aos", "select": "id"})) != 1:
-            raise RuntimeError("Apply Miniset migration first")
+        if len(db.table("catalog_sources", {"slug": "eq." + self.provider_slug, "select": "id"})) != 1:
+            raise RuntimeError("Apply provider migration first: " + self.provider_slug)
         self.db = db
         self.rights_note = rights_note
         self.results_path = results_path
@@ -570,11 +584,8 @@ class ImageImporter:
                 continue
             try:
                 selected = next(p for p in row["candidates"] if p["product_id"] == product_id)
-                image_url = source_url(selected["image_url"], IMAGE)
-                page_url = source_url(selected["page_url"], PRODUCT)
-                if PRODUCT.fullmatch(urllib.parse.urlsplit(page_url).path).group(1) != product_id or IMAGE.fullmatch(urllib.parse.urlsplit(image_url).path).group(1) != product_id:
-                    raise RuntimeError("Product ID does not match source URL")
-                path = "miniset/" + product_id + ".webp"
+                image_url, page_url = self.validate_selected(selected, product_id)
+                path = self.storage_prefix + "/" + product_id + ".webp"
                 if path not in self.uploaded:
                     try:
                         self.db.request("/storage/v1/object/info/" + BUCKET + "/" + path)
@@ -588,11 +599,11 @@ class ImageImporter:
                             continue
                         self.db.request("/storage/v1/object/" + BUCKET + "/" + path, "POST", image, "image/webp", {"x-upsert": "false"})
                     self.uploaded.add(path)
-                saved = self.db.request("/rest/v1/rpc/add_miniset_reference", "POST", {
+                saved = self.db.request("/rest/v1/rpc/" + self.rpc, "POST", {
                     "p_miniature": id_, "p_storage_path": path, "p_page_url": page_url,
                     "p_image_url": image_url, "p_rights_note": self.rights_note})
                 if saved is not True and saved is not False:
-                    raise RuntimeError("Unexpected response from add_miniset_reference")
+                    raise RuntimeError("Unexpected response from provider RPC")
                 self.existing.add(id_)
                 self.record(row, product_id, "saved" if saved else "existing")
             except (RuntimeError, ValueError, OSError) as e:
