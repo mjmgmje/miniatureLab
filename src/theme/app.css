@@ -169,15 +169,22 @@ ion-tab-button.tab-selected {
   border-radius: 12px;
   object-fit: cover;
   background: var(--ml-chip);
+  overflow: hidden;
 }
 
 .ml-thumb-fallback {
   display: grid;
-  place-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  min-width: 0;
+  overflow: hidden;
+  padding: 4px;
   color: var(--ml-text-muted);
-  font-size: 0.75rem;
+  font-size: 0.7rem;
+  line-height: 1.15;
   text-align: center;
-  padding: 6px;
+  overflow-wrap: break-word;
+  hyphens: auto;
 }
 
 .ml-form {
@@ -996,7 +1003,7 @@ ion-item {
 
 .ml-collection-card {
   display: grid;
-  grid-template-columns: 56px 1fr auto;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
   gap: 12px;
   align-items: center;
   padding: 10px 12px;
@@ -1007,6 +1014,13 @@ ion-item {
 .ml-collection-card .ml-thumb {
   width: 56px;
   height: 56px;
+  min-width: 0;
+  max-width: 56px;
+}
+
+.ml-collection-card .ml-thumb-fallback {
+  padding: 3px;
+  font-size: 0.625rem;
 }
 
 .ml-collection-card h2 {
