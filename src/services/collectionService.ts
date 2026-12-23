@@ -343,12 +343,12 @@ export async function listCatalogAssets(catalogMiniatureId: string): Promise<Cat
 
 /**
  * Picks the first usable catalog reference image.
- * Order: signed miniset storage, signed private storage, then the stored external URL.
+ * Order: signed reference storage, signed private storage, then the stored external URL.
  */
 export async function resolveCatalogImageUrl(assets: CatalogAsset[]): Promise<string | null> {
   const references = assets.filter((asset) => asset.kind === 'reference_image');
   for (const asset of references) {
-    if (asset.storagePath?.startsWith('miniset/')) {
+    if (asset.storagePath?.startsWith('miniset/') || asset.storagePath?.startsWith('warhammer/')) {
       const signed = await createCatalogSignedUrl(asset.storagePath);
       if (signed) {
         return signed;
@@ -365,3 +365,4 @@ export async function resolveCatalogImageUrl(assets: CatalogAsset[]): Promise<st
   }
   return null;
 }
+
