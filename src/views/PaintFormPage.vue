@@ -12,42 +12,22 @@
     />
     <form v-else class="ml-paint-edit" @submit.prevent="onSubmit">
       <p class="ml-note">{{ t('paints.manualIntro') }}</p>
-      <label class="ml-paint-field">
-        <span>{{ t('paints.name') }}</span>
-        <input v-model="name" type="text">
-      </label>
-      <label class="ml-paint-field">
-        <span>{{ t('paints.brand') }}</span>
-        <input v-model="brand" type="text">
-      </label>
-      <label class="ml-paint-field">
-        <span>{{ t('paints.reference') }}</span>
-        <input v-model="reference" type="text">
-      </label>
-      <label class="ml-paint-field">
-        <span>{{ t('paints.hex') }}</span>
-        <input v-model="hex" type="text" placeholder="#RRGGBB">
-      </label>
-      <div class="ml-paint-field">
-        <span>{{ t('paints.status') }}</span>
-        <button
-          class="ml-paint-status-field"
-          type="button"
-          @click="statusOpen = true"
-        >
-          <span class="ml-status-dot" :data-status="status" />
-          <span>{{ t(`paintStatusLabel.${status}`) }}</span>
-          <ion-icon :icon="chevronDownOutline" aria-hidden="true" />
-        </button>
-      </div>
-      <label class="ml-paint-field">
-        <span>{{ t('paints.notes') }}</span>
-        <textarea
-          v-model="notes"
-          rows="4"
-          :placeholder="t('paints.notesPlaceholder')"
-        />
-      </label>
+      <FormField v-model="name" :label="t('paints.name')" />
+      <FormField v-model="brand" :label="t('paints.brand')" />
+      <FormField v-model="reference" :label="t('paints.reference')" />
+      <FormField v-model="hex" :label="t('paints.hex')" placeholder="#RRGGBB" />
+      <PickerField
+        :label="t('paints.status')"
+        :value="t(`paintStatusLabel.${status}`)"
+        :status="status"
+        @open="statusOpen = true"
+      />
+      <FormField
+        v-model="notes"
+        :label="t('paints.notes')"
+        :placeholder="t('paints.notesPlaceholder')"
+        multiline
+      />
       <p v-if="formError" class="ml-note">{{ formError }}</p>
       <button class="ml-paint-save" type="submit" :disabled="busy">
         {{ t('paints.save') }}
@@ -64,14 +44,15 @@
 </template>
 
 <script setup lang="ts">
-import { IonActionSheet, IonIcon } from '@ionic/vue';
-import { chevronDownOutline } from 'ionicons/icons';
+import { IonActionSheet } from '@ionic/vue';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
 import AppPage from '@/components/AppPage.vue';
 import EmptyState from '@/components/EmptyState.vue';
+import FormField from '@/components/FormField.vue';
+import PickerField from '@/components/PickerField.vue';
 import { PAINT_STATUSES, validateManualPaint, type PaintStatus } from '@/domain/paint';
 import { usePaintsStore } from '@/stores/paints';
 

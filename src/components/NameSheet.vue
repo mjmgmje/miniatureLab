@@ -1,80 +1,57 @@
 <template>
-  <Teleport to="body">
-    <div
-      v-if="open"
-      class="ml-name-sheet-backdrop"
-      @click="$emit('close')"
-    >
-      <div
-        class="ml-name-sheet"
-        role="dialog"
-        aria-modal="true"
-        :aria-label="title"
-        @click.stop
+  <BottomSheet
+    kind="name"
+    :open="open"
+    :title="title"
+    @close="$emit('close')"
+  >
+    <label class="ml-name-sheet-field">
+      <span>{{ label }}</span>
+      <input
+        ref="inputEl"
+        :value="modelValue"
+        type="text"
+        :placeholder="placeholder"
+        :disabled="busy"
+        @input="onInput"
+        @keydown.enter.prevent="$emit('confirm')"
       >
-        <div class="ml-name-sheet-handle" aria-hidden="true" />
-        <div class="ml-name-sheet-head">
-          <h2>{{ title }}</h2>
-          <button
-            class="ml-name-sheet-close"
-            type="button"
-            :aria-label="t('common.close')"
-            @click="$emit('close')"
-          >
-            <ion-icon :icon="closeOutline" />
-          </button>
-        </div>
+    </label>
 
-        <label class="ml-name-sheet-field">
-          <span>{{ label }}</span>
-          <input
-            ref="inputEl"
-            :value="modelValue"
-            type="text"
-            :placeholder="placeholder"
-            :disabled="busy"
-            @input="onInput"
-            @keydown.enter.prevent="$emit('confirm')"
-          >
-        </label>
-
-        <div v-if="suggestions.length" class="ml-name-sheet-suggestions">
-          <p>{{ t('scheme.suggestions') }}</p>
-          <div class="ml-name-sheet-chips">
-            <button
-              v-for="suggestion in suggestions"
-              :key="suggestion"
-              class="ml-name-sheet-chip"
-              type="button"
-              :disabled="busy"
-              @click="$emit('update:modelValue', suggestion)"
-            >
-              {{ suggestion }}
-            </button>
-          </div>
-        </div>
-
-        <p v-if="error" class="ml-note">{{ error }}</p>
-
+    <div v-if="suggestions.length" class="ml-name-sheet-suggestions">
+      <p>{{ t('scheme.suggestions') }}</p>
+      <div class="ml-name-sheet-chips">
         <button
-          class="ml-btn-primary"
+          v-for="suggestion in suggestions"
+          :key="suggestion"
+          class="ml-name-sheet-chip"
           type="button"
           :disabled="busy"
-          @click="$emit('confirm')"
+          @click="$emit('update:modelValue', suggestion)"
         >
-          {{ confirmLabel }}
+          {{ suggestion }}
         </button>
       </div>
     </div>
-  </Teleport>
+
+    <p v-if="error" class="ml-note">{{ error }}</p>
+
+    <button
+      class="ml-btn-primary"
+      type="button"
+      :disabled="busy"
+      @click="$emit('confirm')"
+    >
+      {{ confirmLabel }}
+    </button>
+  </BottomSheet>
 </template>
 
 <script setup lang="ts">
-import { IonIcon } from '@ionic/vue';
-import { closeOutline } from 'ionicons/icons';
-import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRoute } from 'vue-router';
+
+import BottomSheet from '@/components/BottomSheet.vue';
 
 const props = withDefaults(defineProps<{
   open: boolean;
@@ -100,7 +77,6 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
-const route = useRoute();
 const inputEl = ref<HTMLInputElement | null>(null);
 
 watch(
@@ -117,34 +93,4 @@ watch(
 function onInput(event: Event): void {
   emit('update:modelValue', (event.target as HTMLInputElement).value);
 }
-
-function onKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Escape' && props.open) {
-    emit('close');
-  }
-}
-
-watch(
-  () => props.open,
-  (open) => {
-    if (open) {
-      window.addEventListener('keydown', onKeydown);
-      return;
-    }
-    window.removeEventListener('keydown', onKeydown);
-  },
-);
-
-watch(
-  () => route.fullPath,
-  () => {
-    if (props.open) {
-      emit('close');
-    }
-  },
-);
-
-onBeforeUnmount(() => {
-  window.removeEventListener('keydown', onKeydown);
-});
 </script>

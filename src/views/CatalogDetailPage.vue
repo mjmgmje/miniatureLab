@@ -20,13 +20,11 @@
       :body="t('explore.emptyBody')"
     />
     <template v-else>
-      <img
-        v-if="imageUrl"
-        class="ml-detail-hero"
+      <DetailHero
         :src="imageUrl"
         :alt="pageTitle"
-      >
-      <div v-else class="ml-detail-hero ml-detail-hero-empty">{{ t('item.noImage') }}</div>
+        :empty-label="t('item.noImage')"
+      />
 
       <section class="ml-surface ml-form ion-padding">
         <p class="ml-muted">{{ subtitle }}</p>
@@ -36,17 +34,11 @@
       </section>
       <MiniatureSheetPanel :sheet="catalogSheet" />
       <section class="ml-paint-edit">
-        <div class="ml-paint-field">
-          <span>{{ t('item.project') }}</span>
-          <button
-            class="ml-paint-status-field"
-            type="button"
-            @click="projectOpen = true"
-          >
-            <span>{{ selectedProjectName }}</span>
-            <ion-icon :icon="chevronDownOutline" aria-hidden="true" />
-          </button>
-        </div>
+        <PickerField
+          :label="t('item.project')"
+          :value="selectedProjectName"
+          @open="projectOpen = true"
+        />
         <button class="ml-btn-primary" type="button" :disabled="busy" @click="onAdd">
           {{ t('catalogAdd.add') }}
         </button>
@@ -65,17 +57,18 @@
 </template>
 
 <script setup lang="ts">
-import { IonActionSheet, IonIcon, onIonViewWillEnter } from '@ionic/vue';
-import { chevronDownOutline } from 'ionicons/icons';
+import { IonActionSheet, onIonViewWillEnter } from '@ionic/vue';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 
 import AppPage from '@/components/AppPage.vue';
+import DetailHero from '@/components/DetailHero.vue';
 import EmptyState from '@/components/EmptyState.vue';
 import LoadFade from '@/components/LoadFade.vue';
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue';
 import MiniatureSheetPanel from '@/components/MiniatureSheetPanel.vue';
+import PickerField from '@/components/PickerField.vue';
 import { catalogDisplayName, catalogSubtitle } from '@/domain/catalog';
 import type { CatalogSheet } from '@/domain/catalogSheet';
 import { getCatalogMiniature, type CatalogMiniatureOption } from '@/services/catalogLookupService';

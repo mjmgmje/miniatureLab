@@ -27,6 +27,7 @@ describe('esquemas de pintura', () => {
     const choice = readFileSync(path.join(root, 'src/components/SchemeChoiceModal.vue'), 'utf8');
     const editModal = readFileSync(path.join(root, 'src/components/SchemeEditModal.vue'), 'utf8');
     const nameSheet = readFileSync(path.join(root, 'src/components/NameSheet.vue'), 'utf8');
+    const bottomSheet = readFileSync(path.join(root, 'src/components/BottomSheet.vue'), 'utf8');
     const ai = readFileSync(path.join(root, 'src/services/aiService.ts'), 'utf8');
     const edge = readFileSync(path.join(root, 'supabase/functions/miniature-ai/index.ts'), 'utf8');
     expect(service).toContain("from('painting_schemes')");
@@ -74,9 +75,10 @@ describe('esquemas de pintura', () => {
     expect(editModal).toContain('NameSheet');
     expect(editModal).toContain("t('scheme.saveScheme')");
     expect(editModal).not.toContain('editAi');
-    expect(nameSheet).toContain('ml-name-sheet');
+    expect(nameSheet).toContain('BottomSheet');
+    expect(nameSheet).toContain('ml-name-sheet-field');
     expect(nameSheet).toContain('suggestions');
-    expect(nameSheet).toContain('Teleport');
+    expect(bottomSheet).toContain('Teleport');
     const profile = readFileSync(path.join(root, 'src/views/ProfilePage.vue'), 'utf8');
     expect(profile).toContain('NameSheet');
     expect(schemes).toContain('onDeleteScheme');

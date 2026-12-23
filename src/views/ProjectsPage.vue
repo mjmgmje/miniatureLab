@@ -27,29 +27,17 @@
         :title="t('projects.emptyTitle')"
         :body="t('projects.emptyBody')"
       />
-      <router-link
+      <ItemCard
         v-for="project in projectsStore.projects"
         :key="project.id"
-        class="ml-surface ml-card"
+        :title="project.name"
+        :subtitle="t('projects.progressValue', { value: projectsStore.progressFor(project.id) })"
         :to="`/tabs/collection/projects/${project.id}`"
-      >
-        <img
-          v-if="projectsStore.coverUrls[project.id]"
-          class="ml-thumb"
-          :src="projectsStore.coverUrls[project.id]"
-          :alt="project.name"
-        >
-        <div v-else class="ml-thumb ml-thumb-fallback">{{ t('projects.cover') }}</div>
-        <div class="ml-card-body">
-          <h2>{{ project.name }}</h2>
-          <p class="ml-muted">
-            {{ t('projects.progressValue', { value: projectsStore.progressFor(project.id) }) }}
-          </p>
-          <div class="ml-progress">
-            <span :style="{ width: `${projectsStore.progressFor(project.id)}%` }" />
-          </div>
-        </div>
-      </router-link>
+        :image-src="projectsStore.coverUrls[project.id]"
+        :fallback="t('projects.cover')"
+        :progress="projectsStore.progressFor(project.id)"
+        size="project"
+      />
       </LoadFade>
     </template>
   </AppPage>
@@ -63,6 +51,7 @@ import { useI18n } from 'vue-i18n';
 
 import AppPage from '@/components/AppPage.vue';
 import EmptyState from '@/components/EmptyState.vue';
+import ItemCard from '@/components/ItemCard.vue';
 import LoadFade from '@/components/LoadFade.vue';
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue';
 import { useProjectsStore } from '@/stores/projects';

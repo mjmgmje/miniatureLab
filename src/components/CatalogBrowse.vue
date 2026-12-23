@@ -37,47 +37,26 @@
     />
 
     <div v-if="shownCatalog.length" class="ml-catalog-list">
-    <article
+    <ItemCard
       v-for="entry in shownCatalog"
       :key="entry.id"
-      class="ml-surface ml-catalog-card"
-      :class="{ 'is-compact': mode === 'add' }"
-    >
-      <router-link class="ml-collection-card" :to="detailPath(entry.id)">
-        <img
-          v-if="collectionStore.catalogImageUrls[entry.id]"
-          class="ml-thumb"
-          :src="collectionStore.catalogImageUrls[entry.id]"
-          :alt="displayName(entry)"
-        >
-        <div v-else class="ml-thumb ml-thumb-fallback">{{ t('collection.catalogBadge') }}</div>
-        <div>
-          <h2>{{ displayName(entry) }}</h2>
-          <p class="ml-muted">{{ subtitleFor(entry) }}</p>
-        </div>
-        <ion-icon v-if="mode !== 'add'" class="ml-chevron" :icon="chevronForwardOutline" />
-      </router-link>
-      <button
-        v-if="mode === 'add'"
-        class="ml-catalog-add"
-        type="button"
-        :disabled="busyId === entry.id"
-        :aria-label="t('catalogAdd.add')"
-        @click="$emit('add', entry)"
-      >
-        <ion-icon :icon="addOutline" aria-hidden="true" />
-      </button>
-    </article>
+      :title="displayName(entry)"
+      :subtitle="subtitleFor(entry)"
+      :to="detailPath(entry.id)"
+      :image-src="collectionStore.catalogImageUrls[entry.id]"
+      :fallback="t('collection.catalogBadge')"
+      :trailing="mode === 'add' ? 'add' : 'chevron'"
+      :action-label="t('catalogAdd.add')"
+      :action-disabled="busyId === entry.id"
+      @action="$emit('add', entry)"
+    />
     </div>
 
-    <button
+    <LoadMore
       v-if="hasMore"
-      class="ml-load-more"
-      type="button"
+      :label="t('explore.loadMore')"
       @click="showMore"
-    >
-      {{ t('explore.loadMore') }}
-    </button>
+    />
     </LoadFade>
   </template>
 
@@ -89,50 +68,31 @@
     @close="filtersOpen = false"
     @clear="resetFilters"
   >
-    <ion-select
+    <FilterSelect
       :label="t('collection.game')"
-      label-placement="stacked"
-      :value="game"
-      interface="popover"
-      @ion-change="onGame"
-    >
-      <ion-select-option value="all">{{ t('common.all') }}</ion-select-option>
-      <ion-select-option v-for="entry in collectionStore.games" :key="entry.id" :value="entry.id">
-        {{ locale === 'en' ? entry.nameEn : entry.nameEs }}
-      </ion-select-option>
-    </ion-select>
-    <ion-select
+      :model-value="game"
+      :options="gameFilterOptions"
+      @update:model-value="onGame"
+    />
+    <FilterSelect
       :label="t('collection.faction')"
-      label-placement="stacked"
-      :value="faction"
-      interface="popover"
-      @ion-change="onFaction"
-    >
-      <ion-select-option value="all">{{ t('common.all') }}</ion-select-option>
-      <ion-select-option
-        v-for="entry in visibleFactions"
-        :key="entry.id"
-        :value="entry.id"
-      >
-        {{ locale === 'en' ? entry.nameEn : (entry.nameEs || entry.nameEn) }}
-      </ion-select-option>
-    </ion-select>
+      :model-value="faction"
+      :options="factionFilterOptions"
+      @update:model-value="onFaction"
+    />
   </FilterSheetModal>
 </template>
 
 <script setup lang="ts">
-import {
-  IonIcon,
-  IonSelect,
-  IonSelectOption,
-} from '@ionic/vue';
-import { addOutline, chevronForwardOutline } from 'ionicons/icons';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import EmptyState from '@/components/EmptyState.vue';
+import FilterSelect, { type FilterSelectOption } from '@/components/FilterSelect.vue';
 import FilterSheetModal from '@/components/FilterSheetModal.vue';
+import ItemCard from '@/components/ItemCard.vue';
 import LoadFade from '@/components/LoadFade.vue';
+import LoadMore from '@/components/LoadMore.vue';
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue';
 import SearchFilterBar from '@/components/SearchFilterBar.vue';
 import { usePagedList } from '@/composables/usePagedList';
@@ -177,6 +137,20 @@ const filtersActive = computed(() =>
 const visibleFactions = computed(() =>
   collectionStore.factions.filter((entry) => game.value === 'all' || entry.gameId === game.value),
 );
+const gameFilterOptions = computed<FilterSelectOption[]>(() => [
+  { value: 'all', label: t('common.all') },
+  ...collectionStore.games.map((entry) => ({
+    value: entry.id,
+    label: locale.value === 'en' ? entry.nameEn : entry.nameEs,
+  })),
+]);
+const factionFilterOptions = computed<FilterSelectOption[]>(() => [
+  { value: 'all', label: t('common.all') },
+  ...visibleFactions.value.map((entry) => ({
+    value: entry.id,
+    label: locale.value === 'en' ? entry.nameEn : (entry.nameEs || entry.nameEn),
+  })),
+]);
 const visibleCatalog = computed(() =>
   filterCatalogMiniatures(
     collectionStore.catalog,
@@ -210,13 +184,13 @@ function detailPath(id: string): string {
   return props.mode === 'add' ? `/tabs/collection/catalog/${id}` : `/tabs/explore/${id}`;
 }
 
-function onGame(event: CustomEvent<{ value?: string }>): void {
-  game.value = event.detail.value || 'all';
+function onGame(value: string): void {
+  game.value = value || 'all';
   faction.value = 'all';
 }
 
-function onFaction(event: CustomEvent<{ value?: string }>): void {
-  faction.value = event.detail.value || 'all';
+function onFaction(value: string): void {
+  faction.value = value || 'all';
 }
 
 function resetFilters(): void {

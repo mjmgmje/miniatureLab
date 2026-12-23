@@ -54,55 +54,25 @@
       />
 
       <template v-else-if="!needsCatalogFilter">
-        <article
+        <ItemCard
           v-for="entry in shownCatalog"
           :key="entry.id"
-          class="ml-surface ml-catalog-paint"
-          :class="{ 'is-owned': ownedPaintIds.has(entry.id) }"
-        >
-          <span
-            class="ml-paint-swatch"
-            :style="{ background: catalogHex(entry) || 'var(--ml-search)' }"
-          />
-          <div class="ml-catalog-paint-copy">
-            <h2>{{ entry.name }}</h2>
-            <p class="ml-muted">
-              {{ entry.brandName }}
-              <span v-if="entry.rangeName"> · {{ entry.rangeName }}</span>
-              <span v-if="entry.reference"> · {{ entry.reference }}</span>
-            </p>
-            <span v-if="ownedPaintIds.has(entry.id)" class="ml-owned-chip">
-              <ion-icon :icon="checkmarkOutline" aria-hidden="true" />
-              {{ t('paints.inInventory') }}
-            </span>
-          </div>
-          <span
-            v-if="ownedPaintIds.has(entry.id)"
-            class="ml-catalog-owned"
-            :aria-label="t('paints.inInventory')"
-          >
-            <ion-icon :icon="checkmarkOutline" aria-hidden="true" />
-          </span>
-          <button
-            v-else
-            class="ml-catalog-add"
-            type="button"
-            :disabled="busyId === entry.id"
-            :aria-label="t('paints.addFromCatalog')"
-            @click="onAdd(entry.id)"
-          >
-            <ion-icon :icon="addOutline" aria-hidden="true" />
-          </button>
-        </article>
+          :title="entry.name"
+          :subtitle="catalogSubtitle(entry)"
+          :swatch="catalogHex(entry) || 'var(--ml-search)'"
+          :owned-label="ownedPaintIds.has(entry.id) ? t('paints.inInventory') : ''"
+          :trailing="ownedPaintIds.has(entry.id) ? 'owned' : 'add'"
+          :action-label="ownedPaintIds.has(entry.id) ? t('paints.inInventory') : t('paints.addFromCatalog')"
+          :action-disabled="busyId === entry.id"
+          size="dense"
+          @action="onAdd(entry.id)"
+        />
 
-        <button
+        <LoadMore
           v-if="hasMore"
-          class="ml-load-more"
-          type="button"
+          :label="t('paints.showMore')"
           @click="showMore"
-        >
-          {{ t('paints.showMore') }}
-        </button>
+        />
       </template>
       </LoadFade>
       <p v-if="errorMessage" class="ml-note">{{ errorMessage }}</p>
@@ -116,49 +86,34 @@
       @close="filtersOpen = false"
       @clear="resetCatalogFilters"
     >
-      <ion-select
+      <FilterSelect
         :label="t('paints.brand')"
-        label-placement="stacked"
-        :value="paintsStore.catalogFilters.brand"
-        interface="popover"
-        @ion-change="onBrand"
-      >
-        <ion-select-option value="all">{{ t('common.all') }}</ion-select-option>
-        <ion-select-option v-for="brand in brands" :key="brand" :value="brand">
-          {{ brand }}
-        </ion-select-option>
-      </ion-select>
-      <ion-select
+        :model-value="paintsStore.catalogFilters.brand"
+        :options="brandFilterOptions"
+        @update:model-value="onBrand"
+      />
+      <FilterSelect
         :label="t('paints.range')"
-        label-placement="stacked"
-        :value="paintsStore.catalogFilters.range"
-        interface="popover"
-        @ion-change="onRange"
-      >
-        <ion-select-option value="all">{{ t('common.all') }}</ion-select-option>
-        <ion-select-option v-for="range in ranges" :key="range" :value="range">
-          {{ range }}
-        </ion-select-option>
-      </ion-select>
+        :model-value="paintsStore.catalogFilters.range"
+        :options="rangeFilterOptions"
+        @update:model-value="onRange"
+      />
     </FilterSheetModal>
   </AppPage>
 </template>
 
 <script setup lang="ts">
-import {
-  IonIcon,
-  IonSelect,
-  IonSelectOption,
-  onIonViewWillEnter,
-} from '@ionic/vue';
-import { addOutline, checkmarkOutline } from 'ionicons/icons';
+import { onIonViewWillEnter } from '@ionic/vue';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import AppPage from '@/components/AppPage.vue';
 import EmptyState from '@/components/EmptyState.vue';
+import FilterSelect, { type FilterSelectOption } from '@/components/FilterSelect.vue';
 import FilterSheetModal from '@/components/FilterSheetModal.vue';
+import ItemCard from '@/components/ItemCard.vue';
 import LoadFade from '@/components/LoadFade.vue';
+import LoadMore from '@/components/LoadMore.vue';
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue';
 import SearchFilterBar from '@/components/SearchFilterBar.vue';
 import { usePagedList } from '@/composables/usePagedList';
@@ -181,6 +136,14 @@ const brands = computed(() => catalogBrandNames(paintsStore.catalog));
 const ranges = computed(() =>
   catalogRangeNames(paintsStore.catalog, paintsStore.catalogFilters.brand),
 );
+const brandFilterOptions = computed<FilterSelectOption[]>(() => [
+  { value: 'all', label: t('common.all') },
+  ...brands.value.map((brand) => ({ value: brand, label: brand })),
+]);
+const rangeFilterOptions = computed<FilterSelectOption[]>(() => [
+  { value: 'all', label: t('common.all') },
+  ...ranges.value.map((range) => ({ value: range, label: range })),
+]);
 const visibleCatalog = computed(() =>
   filterCatalogPaints(paintsStore.catalog, paintsStore.catalogFilters),
 );
@@ -223,19 +186,23 @@ function catalogHex(entry: CatalogPaint): string | null {
   return isPaintHex(hex) ? hex : null;
 }
 
+function catalogSubtitle(entry: CatalogPaint): string {
+  return [entry.brandName, entry.rangeName, entry.reference].filter(Boolean).join(' · ');
+}
+
 function onSearch(value: string): void {
   paintsStore.setCatalogFilters({ query: value });
 }
 
-function onBrand(event: CustomEvent<{ value?: string }>): void {
+function onBrand(value: string): void {
   paintsStore.setCatalogFilters({
-    brand: event.detail.value || 'all',
+    brand: value || 'all',
     range: 'all',
   });
 }
 
-function onRange(event: CustomEvent<{ value?: string }>): void {
-  paintsStore.setCatalogFilters({ range: event.detail.value || 'all' });
+function onRange(value: string): void {
+  paintsStore.setCatalogFilters({ range: value || 'all' });
 }
 
 function resetCatalogFilters(): void {

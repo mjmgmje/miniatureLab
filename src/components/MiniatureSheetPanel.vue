@@ -58,12 +58,11 @@
           </a>
         </div>
       </div>
-      <img
+      <DetailHero
         v-if="rulesheetHref && rulesheetIsImage"
-        class="ml-detail-hero"
         :src="rulesheetHref"
         :alt="t('item.rulesheet')"
-      >
+      />
     </article>
   </section>
 </template>
@@ -81,6 +80,7 @@ import {
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import DetailHero from '@/components/DetailHero.vue';
 import EmptyState from '@/components/EmptyState.vue';
 import {
   catalogSheetHasProfile,

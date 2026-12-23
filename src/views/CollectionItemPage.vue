@@ -26,8 +26,11 @@
       :body="t('collection.emptyBody')"
     />
     <template v-else>
-      <img v-if="imageUrl" class="ml-detail-hero" :src="imageUrl" :alt="pageTitle">
-      <div v-else class="ml-detail-hero ml-detail-hero-empty">{{ t('item.noImage') }}</div>
+      <DetailHero
+        :src="imageUrl"
+        :alt="pageTitle"
+        :empty-label="t('item.noImage')"
+      />
 
       <div class="ml-segment" role="tablist">
         <button
@@ -68,7 +71,7 @@
         :message="message"
         @open-status="statusOpen = true"
         @open-project="projectOpen = true"
-        @notes-input="onNotesInput"
+        @update:notes="onNotesChange"
       />
 
       <p v-if="message && tab !== 'miniature'" class="ml-note">{{ message }}</p>
@@ -195,6 +198,7 @@ import { useRoute, useRouter } from 'vue-router';
 
 import AiConsultModal from '@/components/AiConsultModal.vue';
 import AppPage from '@/components/AppPage.vue';
+import DetailHero from '@/components/DetailHero.vue';
 import EmptyState from '@/components/EmptyState.vue';
 import LoadFade from '@/components/LoadFade.vue';
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue';
@@ -437,8 +441,8 @@ async function load(): Promise<void> {
   await applySchemeDeepLink();
 }
 
-function onNotesInput(event: Event): void {
-  notes.value = (event.target as HTMLTextAreaElement).value;
+function onNotesChange(value: string): void {
+  notes.value = value;
   if (notesTimer) {
     clearTimeout(notesTimer);
   }
