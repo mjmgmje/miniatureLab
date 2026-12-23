@@ -103,3 +103,24 @@ títulos/URLs de cada tarjeta. Consulta Supabase únicamente para leer catálogo
 y referencias existentes. Es una auditoría, no una descarga ni escritura.
 No se debe utilizar para eludir restricciones expresas del sitio; si la página
 guardada no contiene las tarjetas o transforma enlaces de origen, se detendrá.
+
+## Importación completa por facción con navegador visible
+
+Chromium se abre visible por defecto (el parámetro `--headed` sigue admitido).
+No es necesario repetir Gloomspite si su categoría ya consta como completa en
+el checkpoint. Tras comprobar el permiso de reutilización de las imágenes y
+aplicar la migración del proveedor si aún no está aplicada:
+
+```sh
+caffeinate -i python3 scripts/import-warhammer.py --apply-exact --delay 20 \
+  --rights-note "Referencia real del permiso de reutilización verificado"
+```
+
+Antes de rastrear, aplica coincidencias exactas pendientes de facciones ya
+indexadas; después de cada nueva facción completa, guarda el índice e importa
+sus coincidencias exactas antes de continuar con la siguiente. Las miniaturas
+con referencias disponibles se excluyen incluso si proceden de Miniset, y las
+facciones sin referencias pendientes no se consultan. Se registra cada
+resultado conforme se guarda. Sin `--apply-exact` sigue siendo un modo de
+auditoría sin escritura. Las coincidencias dudosas y las facciones no mapeadas
+se conservan para revisión. Si aparece una restricción de acceso, se detiene.
