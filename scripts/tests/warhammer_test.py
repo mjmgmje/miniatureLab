@@ -1,5 +1,9 @@
 import importlib.util
 import pathlib
+import json
+import subprocess
+import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -52,6 +56,26 @@ class WarhammerTests(unittest.TestCase):
             importer.apply([dict(id='saved', name='Dankhold Troggoth', candidates=[])], {'saved': 'old'})
         read.assert_not_called()
         self.assertEqual(record.call_args.args[2], 'existing')
+
+    def test_cli_shows_names_and_distinguishes_unindexed(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            catalogue = root / "rows.json"
+            catalogue.write_text(json.dumps([
+                dict(id="saved", name_en="Squig Herd", faction_name="Gloomspite Gitz", has_reference_image=True),
+                dict(id="pending", name_en="Dankhold Troggoth", faction_name="Gloomspite Gitz"),
+            ]))
+            products = root / "cards.json"
+            products.write_text(json.dumps([RAW]))
+            command = [sys.executable, str(pathlib.Path(__file__).parents[1] / "import-warhammer.py"),
+                       "--faction", "Gloomspite Gitz", "--catalog-json", str(catalogue),
+                       "--state-dir", str(root / "state")]
+            pending = subprocess.run(command + ["--report-only"], check=True, capture_output=True, text=True)
+            self.assertIn("[not_indexed] Dankhold Troggoth", pending.stdout)
+            self.assertIn("[existing] Squig Herd", pending.stdout)
+            indexed = subprocess.run(command + ["--products-json", str(products)], check=True, capture_output=True, text=True)
+            self.assertIn("[exact] Dankhold Troggoth → Dankhold Troggoth", indexed.stdout)
+            self.assertIn("[existing] Squig Herd", indexed.stdout)
 
 
 if __name__ == '__main__':
