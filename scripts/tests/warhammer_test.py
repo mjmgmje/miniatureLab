@@ -100,6 +100,49 @@ class WarhammerTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     m.saved_products(f, FACTION)
 
+    def test_all_factions_reuse_checkpoint_skip_existing_and_apply_in_order(self):
+        from unittest.mock import Mock
+        rows = [
+            dict(id="g", name_en="Dankhold Troggoth", faction_name="Gloomspite Gitz"),
+            dict(id="s", name_en="Clanrats", faction_name="Skaven"),
+            dict(id="t", name_en="Liberators", faction_name="Stormcast Eternals"),
+            dict(id="saved", name_en="Chainrasps", faction_name="Nighthaunt"),
+        ]
+        db = Mock()
+        db.catalogue.return_value = rows
+        events = []
+        importer = Mock()
+        importer.existing = {"saved"}
+        importer.results = {}
+        def apply(report, approvals):
+            events.append(("apply", tuple(approvals)))
+            importer.existing.update(approvals)
+            importer.results.update({id_: {"status": "saved"} for id_ in approvals})
+        importer.apply.side_effect = apply
+        def fetch(faction, source, headed):
+            self.assertTrue(headed)
+            events.append(("fetch", faction))
+            name, pid = ("Clanrats", "clanrats") if faction == "skaven" else ("Liberators", "liberators")
+            return [dict(name=name, product_id=pid, faction=faction)]
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            (root / "checkpoint.json").write_text(json.dumps({
+                FACTION: {"complete": True, "products": [m.product(RAW, FACTION)]},
+            }))
+            with patch.object(sys, "argv", ["import-warhammer.py", "--state-dir", d,
+                     "--apply-exact", "--rights-note", "mock permission only"]), \
+                 patch.object(m.shared, "Supabase", return_value=db), \
+                 patch.object(m.shared, "existing_references", return_value={"saved"}), \
+                 patch.object(m, "ImageImporter", return_value=importer), \
+                 patch.object(m, "Source", return_value=Mock()), \
+                 patch.object(m, "fetch_faction", side_effect=fetch):
+                m.main()
+            self.assertEqual(events, [
+                ("apply", ("g",)),
+                ("fetch", "skaven"), ("apply", ("s",)),
+                ("fetch", "stormcast-eternals"), ("apply", ("t",)),
+            ])
+
 
 if __name__ == '__main__':
     unittest.main()
