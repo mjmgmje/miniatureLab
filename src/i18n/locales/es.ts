@@ -339,9 +339,10 @@ export default {
     wishlist: 'Lista de deseos',
   },
   auth: {
-    loginTitle: 'Iniciar sesión',
-    loginBody:
-      'MiniatureLab es una aplicación personal. Solo la cuenta de Google autorizada puede entrar. El acceso se abre en el navegador del sistema, no en una vista web embebida.',
+    loginTitle: 'Tu taller de miniaturas',
+    loginBody: 'Organiza tu colección, diseña esquemas y gestiona tus pinturas.',
+    signingIn: 'Conectando con Google…',
+    loginAccessHint: 'Solo cuentas autorizadas. El acceso se abre en el navegador del sistema.',
     googleButton: 'Continuar con Google',
     callbackTitle: 'Completando el acceso',
     callbackBody: 'Estamos cerrando el inicio de sesión con Google.',
