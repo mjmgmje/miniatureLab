@@ -339,9 +339,10 @@ export default {
     wishlist: 'Wishlist',
   },
   auth: {
-    loginTitle: 'Sign in',
-    loginBody:
-      'MiniatureLab is a personal app. Only the authorized Google account can sign in. Access opens in the system browser, not in an embedded web view.',
+    loginTitle: 'Your miniature workshop',
+    loginBody: 'Organize your collection, design paint schemes and manage your paints.',
+    signingIn: 'Connecting to Google…',
+    loginAccessHint: 'Authorized accounts only. Sign-in opens in the system browser.',
     googleButton: 'Continue with Google',
     callbackTitle: 'Completing sign-in',
     callbackBody: 'We are finishing Google sign-in.',
