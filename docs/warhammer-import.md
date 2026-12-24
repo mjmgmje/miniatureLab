@@ -76,3 +76,51 @@ the rights note (without `--report-only`).
 Use a separate state directory for offline tests with `--catalog-json` and
 `--products-json`; offline captures can be partial and cannot be auto-applied.
 Keep state files and service role credentials private.
+
+## Diagnóstico HTTP 405 y auditoría de una página guardada
+
+Si el catálogo devuelve un HTTP 405, no se interpreta como una lista vacía.
+La salida muestra ahora el código HTTP, URL final, cabeceras de diagnóstico
+y el texto visible del error, cuando está disponible. Para observar
+una navegación de diagnóstico se puede añadir `--headed`, que abre
+Chromium en pantalla; no cambia el agente de usuario, ni elimina restricciones
+ni reintenta automáticamente respuestas de denegación.
+
+Si el sitio permite guardar y analizar el listado visible, abre el catálogo
+manualmente, selecciona Grand Alliance Destruction > Gloomspite Gitz y
+Miniature Kit, pulsa Show More hasta ver Showing 38 of 38 (o el total actual),
+y guarda usando Chrome > Guardar página como > HTML únicamente. No hace falta
+guardar las imágenes. El HTML debe conservar los enlaces originales.
+
+```sh
+python3 scripts/import-warhammer.py --faction "Gloomspite Gitz" \
+  --listing-html "$HOME/Downloads/gloomspite.html" --show-names
+```
+
+El lector usa solo HTML local, no ejecuta scripts ni contacta con Warhammer.
+Verifica la facción, el filtro Miniature Kit, el contador completo y los
+títulos/URLs de cada tarjeta. Consulta Supabase únicamente para leer catálogo
+y referencias existentes. Es una auditoría, no una descarga ni escritura.
+No se debe utilizar para eludir restricciones expresas del sitio; si la página
+guardada no contiene las tarjetas o transforma enlaces de origen, se detendrá.
+
+## Importación completa por facción con navegador visible
+
+Chromium se abre visible por defecto (el parámetro `--headed` sigue admitido).
+No es necesario repetir Gloomspite si su categoría ya consta como completa en
+el checkpoint. Tras comprobar el permiso de reutilización de las imágenes y
+aplicar la migración del proveedor si aún no está aplicada:
+
+```sh
+caffeinate -i python3 scripts/import-warhammer.py --apply-exact --delay 20 \
+  --rights-note "Referencia real del permiso de reutilización verificado"
+```
+
+Antes de rastrear, aplica coincidencias exactas pendientes de facciones ya
+indexadas; después de cada nueva facción completa, guarda el índice e importa
+sus coincidencias exactas antes de continuar con la siguiente. Las miniaturas
+con referencias disponibles se excluyen incluso si proceden de Miniset, y las
+facciones sin referencias pendientes no se consultan. Se registra cada
+resultado conforme se guarda. Sin `--apply-exact` sigue siendo un modo de
+auditoría sin escritura. Las coincidencias dudosas y las facciones no mapeadas
+se conservan para revisión. Si aparece una restricción de acceso, se detiene.
