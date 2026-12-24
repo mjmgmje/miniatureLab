@@ -52,23 +52,34 @@
 <script setup lang="ts">
 import { IonContent, IonIcon, IonPage, IonSpinner } from '@ionic/vue';
 import { logoGoogle } from 'ionicons/icons';
+import { watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 
 import BrandMark from '@/components/BrandMark.vue';
-import { POST_AUTH_PATH } from '@/config/authConstants';
+import { LOGIN_PATH, POST_AUTH_PATH } from '@/config/authConstants';
 import { useAuthStore } from '@/stores/auth';
 
 const { t } = useI18n();
 const router = useRouter();
+const route = useRoute();
 const authStore = useAuthStore();
 
+// Native OAuth returns from Browser.open before the session arrives via appUrlOpen.
+// Only redirect while the login route is active: Ionic can cache this page.
+watch(
+  () => authStore.isAuthenticated && route.path === LOGIN_PATH,
+  async (shouldRedirect) => {
+    if (shouldRedirect) {
+      await router.replace(POST_AUTH_PATH);
+    }
+  },
+  { immediate: true },
+);
+
 async function onLogin(): Promise<void> {
-  if (authStore.busy || !authStore.configured) return;
+  if (authStore.busy || !authStore.configured || authStore.isAuthenticated) return;
   await authStore.loginWithGoogle();
-  if (authStore.isAuthenticated) {
-    await router.replace(POST_AUTH_PATH);
-  }
 }
 </script>
 
