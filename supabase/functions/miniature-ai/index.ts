@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.120.1';
+import { resolveMiniatureImage } from './reference-image.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -411,83 +412,28 @@ async function enrichSchemeOption(
   return { ...option, parts };
 }
 
-function imageMime(path: string): string {
-  const name = path.toLowerCase();
-  if (name.endsWith('.png')) {
-    return 'image/png';
-  }
-  if (name.endsWith('.webp')) {
-    return 'image/webp';
-  }
-  return 'image/jpeg';
-}
-
-function bytesToDataUrl(bytes: Uint8Array, path: string): string {
-  let binary = '';
-  const chunkSize = 0x8000;
-  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
-    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
-  }
-  return `data:${imageMime(path)};base64,${btoa(binary)}`;
-}
-
-async function downloadImageDataUrl(
-  client: SupabaseClient,
-  bucket: 'user-private' | 'catalog-reference',
-  path: string | null,
-): Promise<string | null> {
-  if (!path) {
-    return null;
-  }
-  const { data, error } = await client.storage.from(bucket).download(path);
-  if (error || !data) {
-    return null;
-  }
-  return bytesToDataUrl(new Uint8Array(await data.arrayBuffer()), path);
-}
-
-function isRemoteImageUrl(value: string): boolean {
-  return /^https:\/\/.+\.(png|jpe?g|webp)(\?.*)?$/i.test(value);
-}
-
-/**
- * The preview edit needs the same photo the user sees.
- * A custom upload wins; otherwise the catalog reference image is used.
- */
 async function loadMiniatureImage(
   client: SupabaseClient,
   miniature: { custom_image_path: string | null; catalog_miniature_id: string | null },
-): Promise<string | null> {
-  const custom = await downloadImageDataUrl(client, 'user-private', miniature.custom_image_path);
-  if (custom) {
-    return custom;
-  }
-  if (!miniature.catalog_miniature_id) {
-    return null;
-  }
-  const { data, error } = await client
-    .from('catalog_assets')
-    .select('storage_path, external_url')
-    .eq('catalog_miniature_id', miniature.catalog_miniature_id)
-    .eq('kind', 'reference_image')
-    .eq('is_available', true);
-  if (error) {
-    throw new Error(error.message);
-  }
-  for (const asset of data ?? []) {
-    const path = asText(asset.storage_path);
-    const stored = path.startsWith('miniset/')
-      ? await downloadImageDataUrl(client, 'catalog-reference', path)
-      : await downloadImageDataUrl(client, 'user-private', path);
-    if (stored) {
-      return stored;
-    }
-    const external = asText(asset.external_url);
-    if (isRemoteImageUrl(external)) {
-      return external;
-    }
-  }
-  return null;
+) {
+  return resolveMiniatureImage(miniature, {
+    async download(bucket, path) {
+      const { data, error } = await client.storage.from(bucket).download(path);
+      return error ? null : data;
+    },
+    async listCatalogReferences(catalogMiniatureId) {
+      const { data, error } = await client
+        .from('catalog_assets')
+        .select('storage_path, external_url')
+        .eq('catalog_miniature_id', catalogMiniatureId)
+        .eq('kind', 'reference_image')
+        .eq('is_available', true);
+      if (error) {
+        throw new Error(error.message);
+      }
+      return data ?? [];
+    },
+  });
 }
 
 function resolveModel(): string {
@@ -835,7 +781,10 @@ Deno.serve(async (req) => {
       );
       return json(saved);
     }
-    const image = await loadMiniatureImage(userClient, miniature);
+    const { image, hasReference } = await loadMiniatureImage(userClient, miniature);
+    if (action === 'generate' && hasReference && !image) {
+      return json({ error: 'No se pudo leer la foto de referencia de esta miniatura. Inténtalo de nuevo cuando la imagen esté disponible.' }, 422);
+    }
     const miniatureName = asText(miniature.custom_name) || asText(miniature.snapshot_name) || 'Miniatura';
     const inventoryText = inventory.length
       ? paintListText(inventory)
