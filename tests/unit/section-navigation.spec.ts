@@ -3,13 +3,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
 
 import AppPage from '@/components/AppPage.vue';
-import TabsPage from '@/views/TabsPage.vue';
 import { i18n } from '@/i18n';
+import TabsPage from '@/views/TabsPage.vue';
 
 const { navigate } = vi.hoisted(() => ({ navigate: vi.fn() }));
 
 vi.mock('@ionic/vue', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@ionic/vue')>(),
+  ...await importOriginal<Record<string, unknown>>(),
   useIonRouter: () => ({ navigate }),
 }));
 
