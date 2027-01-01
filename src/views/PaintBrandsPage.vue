@@ -10,7 +10,7 @@
       :body="t('paints.supabaseMissing')"
     />
     <template v-else>
-      <p v-if="paintsStore.errorMessage" class="ml-note">{{ paintsStore.errorMessage }}</p>
+      <p v-if="paintsStore.catalogError || paintsStore.errorMessage" class="ml-note">{{ paintsStore.catalogError || paintsStore.errorMessage }}</p>
       <LoadFade :pending="showSkeleton">
         <template #pending>
           <LoadingSkeleton variant="list" :count="3" />
@@ -62,11 +62,11 @@ const brands = computed(() =>
   })),
 );
 const showSkeleton = computed(
-  () => paintsStore.loading && paintsStore.catalog.length === 0,
+  () => paintsStore.catalogLoading && paintsStore.catalog.length === 0,
 );
 
 onIonViewWillEnter(() => {
-  void paintsStore.refresh();
+  void paintsStore.refreshCatalog();
 });
 
 function openBrand(brand: string): void {

@@ -58,7 +58,8 @@ describe('esquemas de pintura', () => {
     expect(edge).toContain('images/edits');
     expect(edge).toContain('nombres exactos del inventario o del catálogo');
     expect(edge).toContain('alt1 y alt2 priorizan las pinturas del inventario');
-    expect(edge).toContain('catalog-reference');
+    const referenceImage = readFileSync(path.join(root, 'supabase/functions/miniature-ai/reference-image.ts'), 'utf8');
+    expect(referenceImage).toContain('catalog-reference');
     expect(edge).toContain('Edita la foto adjunta');
     expect(edge).not.toContain('nombre descriptivo manual');
     expect(page).toContain('SchemeChoiceModal');

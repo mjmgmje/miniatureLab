@@ -22,7 +22,7 @@
         @open-filters="filtersOpen = true"
       />
 
-      <p v-if="paintsStore.errorMessage" class="ml-note">{{ paintsStore.errorMessage }}</p>
+      <p v-if="paintsStore.catalogError || paintsStore.errorMessage" class="ml-note">{{ paintsStore.catalogError || paintsStore.errorMessage }}</p>
 
       <LoadFade :pending="showSkeleton">
         <template #pending>
@@ -167,7 +167,7 @@ const ownedPaintIds = computed(
   () => new Set(paintsStore.paints.map((paint) => paint.paintId).filter(Boolean)),
 );
 const showSkeleton = computed(
-  () => paintsStore.loading && paintsStore.catalog.length === 0,
+  () => paintsStore.catalogLoading && paintsStore.catalog.length === 0,
 );
 const countLabel = computed(() => {
   if (showSkeleton.value) {
@@ -178,6 +178,7 @@ const countLabel = computed(() => {
 });
 
 onIonViewWillEnter(() => {
+  void paintsStore.refreshCatalog();
   void paintsStore.refresh();
 });
 

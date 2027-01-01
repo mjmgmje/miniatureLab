@@ -76,6 +76,7 @@
           :subtitle="subtitleFor(item)"
           :to="`/tabs/collection/${item.id}`"
           :image-src="collectionStore.imageUrls[item.id]"
+          @visible="collectionStore.requestImage(item)"
           :fallback="t(`status.${item.status}`)"
           trailing="chevron"
         />
@@ -274,7 +275,7 @@ function onAddSelect(id: string): void {
 
 onIonViewWillEnter(() => {
   void collectionStore.refresh();
-  void projectsStore.refresh();
+  void projectsStore.refreshProjects();
 });
 
 onIonViewWillLeave(() => {

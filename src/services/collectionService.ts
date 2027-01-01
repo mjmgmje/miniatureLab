@@ -112,14 +112,21 @@ function mapRow(row: UserMiniatureRow): CollectionItem {
 
 export async function listCollection(): Promise<CollectionItem[]> {
   const supabase = requireClient();
-  const { data, error } = await supabase
-    .from('user_miniatures')
-    .select(COLLECTION_SELECT)
-    .order('updated_at', { ascending: false });
-
-  throwIfError(error);
-
-  return ((data ?? []) as UserMiniatureRow[]).map(mapRow);
+  const rows: UserMiniatureRow[] = [];
+  const pageSize = 500;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await supabase
+      .from('user_miniatures')
+      .select(COLLECTION_SELECT)
+      .order('updated_at', { ascending: false })
+      .order('id')
+      .range(offset, offset + pageSize - 1);
+    throwIfError(error);
+    const page = (data ?? []) as UserMiniatureRow[];
+    rows.push(...page);
+    if (page.length < pageSize) break;
+  }
+  return rows.map(mapRow);
 }
 
 export async function getCollectionItem(id: string): Promise<CollectionItem | null> {

@@ -85,6 +85,7 @@
           :subtitle="t(`status.${item.status}`)"
           :to="`/tabs/collection/${item.id}`"
           :image-src="collectionStore.imageUrls[item.id]"
+          @visible="collectionStore.requestImage(item)"
           :fallback="t(`status.${item.status}`)"
           trailing="remove"
           :action-label="t('projects.removeMiniature')"
@@ -120,6 +121,7 @@
           :subtitle="availableSubtitle(item)"
           :to="`/tabs/collection/${item.id}`"
           :image-src="collectionStore.imageUrls[item.id]"
+          @visible="collectionStore.requestImage(item)"
           :fallback="t(`status.${item.status}`)"
           trailing="add"
           :action-label="t('projects.addToProject')"
@@ -260,7 +262,7 @@ async function load(): Promise<void> {
     project.value = null;
   }
   try {
-    await Promise.all([projectsStore.refresh(), collectionStore.refresh()]);
+    void collectionStore.refresh();
     project.value = await projectsStore.loadProject(id);
     if (!project.value) {
       return;
@@ -323,7 +325,6 @@ async function onAdd(miniatureId: string): Promise<void> {
   busy.value = true;
   try {
     await projectsStore.setMembership(miniatureId, project.value.id);
-    await collectionStore.refresh();
   } catch (error) {
     message.value = error instanceof Error ? error.message : t('projects.missing');
   } finally {
@@ -335,7 +336,6 @@ async function onRemove(miniatureId: string): Promise<void> {
   busy.value = true;
   try {
     await projectsStore.setMembership(miniatureId, null);
-    await collectionStore.refresh();
   } catch (error) {
     message.value = error instanceof Error ? error.message : t('projects.missing');
   } finally {

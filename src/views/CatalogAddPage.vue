@@ -5,7 +5,7 @@
     show-back
     back-href="/tabs/collection"
   >
-    <CatalogBrowse mode="add" :busy-id="busyId" @add="onAdd" />
+    <CatalogBrowse ref="browse" @count="count = $event" mode="add" :busy-id="busyId" @add="onAdd" />
     <p v-if="errorMessage" class="ml-note">{{ errorMessage }}</p>
   </AppPage>
 </template>
@@ -26,17 +26,18 @@ const router = useRouter();
 const collectionStore = useCollectionStore();
 const busyId = ref<string | null>(null);
 const errorMessage = ref<string | null>(null);
+const browse = ref<InstanceType<typeof CatalogBrowse> | null>(null);
+const count = ref(0);
 const countLabel = computed(() => {
-  const count = collectionStore.catalog.length;
-  if (count === 0) {
+  const total = count.value;
+  if (total === 0) {
     return '';
   }
-  return count === 1 ? t('collection.countOne') : t('collection.countMany', { count });
+  return total === 1 ? t('collection.countOne') : t('collection.countMany', { count: total });
 });
 
 onIonViewWillEnter(() => {
-  void collectionStore.refresh();
-  void collectionStore.refreshCatalog();
+  browse.value?.refresh();
 });
 
 async function onAdd(entry: CatalogMiniatureOption): Promise<void> {

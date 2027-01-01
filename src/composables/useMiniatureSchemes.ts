@@ -1,4 +1,4 @@
-import { computed, ref, type ComputedRef, type Ref } from 'vue';
+import { computed, ref, watch, type ComputedRef, type Ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { RouteLocationNormalizedLoaded, Router } from 'vue-router';
 
@@ -180,6 +180,8 @@ export function useMiniatureSchemes(input: {
       : null;
     applyInventoryColors();
   }
+
+  watch(input.colorSources, applyInventoryColors);
 
   function applyInventoryColors(): void {
     if (!recipe.value) {
