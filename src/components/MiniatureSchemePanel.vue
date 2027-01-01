@@ -1,7 +1,9 @@
 <template>
   <section class="ml-stack">
+    <p v-if="error" class="ml-note">{{ error }}</p>
+    <p v-if="schemesLoading && !scheme" class="ml-note">{{ t('common.loading') }}</p>
     <EmptyState
-      v-if="!scheme"
+      v-else-if="!scheme && !error"
       :show-chip="false"
       :title="t('item.schemeEmptyTitle')"
       :body="t('item.schemeEmptyBody')"
@@ -28,7 +30,7 @@
       </div>
     </EmptyState>
 
-    <template v-else>
+    <template v-else-if="scheme">
       <div v-if="schemes.length > 1" class="ml-stack">
         <div class="ml-scheme-kinds">
           <button
@@ -117,7 +119,8 @@
         </ul>
       </section>
 
-      <h3 class="ml-scheme-section-title">{{ t('item.paintZones') }}</h3>
+      <p v-if="recipeLoading" class="ml-note">{{ t('common.loading') }}</p>
+      <h3 v-if="!recipeLoading" class="ml-scheme-section-title">{{ t('item.paintZones') }}</h3>
 
       <section
         v-for="part in recipe?.zones ?? []"
@@ -223,6 +226,9 @@ const props = defineProps<{
   missing: MissingPaint[];
   legacyScheme: string;
   busy: boolean;
+  schemesLoading?: boolean;
+  recipeLoading?: boolean;
+  error?: string | null;
 }>();
 
 defineEmits<{

@@ -3,6 +3,7 @@ import { computed } from 'vue';
 
 import { isSupabaseConfigured } from '@/config/publicEnv';
 import type { PaintingRecipe, PaintingScheme, SchemeKind } from '@/domain/scheme';
+import { fetchCached, invalidateSnapshot, readSnapshot, USER_TTL } from '@/services/dataCache';
 import {
   addRecipeStep,
   addRecipeZone,
@@ -26,12 +27,22 @@ import {
 export const useSchemeStore = defineStore('scheme', () => {
   const configured = computed(() => isSupabaseConfigured());
 
-  async function schemesFor(userMiniatureId: string): Promise<PaintingScheme[]> {
-    return listSchemesForMiniature(userMiniatureId);
+  function peekSchemes(userMiniatureId: string): PaintingScheme[] | null {
+    return readSnapshot<PaintingScheme[]>('schemes:' + userMiniatureId)?.value ?? null;
+  }
+  async function schemesFor(userMiniatureId: string, force = false): Promise<PaintingScheme[]> {
+    const key = 'schemes:' + userMiniatureId;
+    if (force) invalidateSnapshot(key);
+    return fetchCached(key, USER_TTL, () => listSchemesForMiniature(userMiniatureId));
   }
 
-  async function loadRecipe(id: string): Promise<PaintingRecipe | null> {
-    return getRecipe(id);
+  function peekRecipe(id: string): PaintingRecipe | null {
+    return readSnapshot<PaintingRecipe | null>('recipe:' + id)?.value ?? null;
+  }
+  async function loadRecipe(id: string, force = false): Promise<PaintingRecipe | null> {
+    const key = 'recipe:' + id;
+    if (force) invalidateSnapshot(key);
+    return fetchCached(key, USER_TTL, () => getRecipe(id));
   }
 
   async function addScheme(input: {
@@ -56,7 +67,9 @@ export const useSchemeStore = defineStore('scheme', () => {
       kind?: SchemeKind;
     },
   ): Promise<PaintingScheme> {
-    return updateScheme(id, patch);
+    const updated = await updateScheme(id, patch);
+    invalidateSnapshot('schemes:' + updated.userMiniatureId);
+    return updated;
   }
 
   async function removeScheme(id: string): Promise<void> {
@@ -120,6 +133,8 @@ export const useSchemeStore = defineStore('scheme', () => {
   return {
     configured,
     schemesFor,
+    peekSchemes,
+    peekRecipe,
     loadRecipe,
     addScheme,
     saveScheme,

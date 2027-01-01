@@ -4,7 +4,7 @@ const PREFIX = 'ml-data-v1:';
 const SCOPE_KEY = PREFIX + 'account';
 const MAX_BYTES = 1_000_000;
 const MAX_ENTRIES = 24;
-const PAGE_PREFIX = 'miniatures:';
+const isPageKey = (key: string) => key.startsWith('miniatures:') || key.startsWith('paint-page:');
 export const USER_TTL = 5 * 60_000;
 export const CATALOG_TTL = 24 * 60 * 60_000;
 export const cacheScope = shallowRef<string | null>(null);
@@ -58,7 +58,7 @@ export function writeSnapshot<T>(key: string, value: T, at = Date.now()): void {
   memory.delete(key);
   memory.set(key, entry);
   while (memory.size > MAX_ENTRIES) {
-    const oldest = [...memory.keys()].find((k) => k.startsWith(PAGE_PREFIX)) ?? memory.keys().next().value!;
+    const oldest = [...memory.keys()].find((k) => isPageKey(k)) ?? memory.keys().next().value!;
     memory.delete(oldest);
   }
   try {
@@ -75,10 +75,21 @@ export function writeSnapshot<T>(key: string, value: T, at = Date.now()): void {
         };
         return timestamp(a) - timestamp(b);
       });
-      localStorage.removeItem(keys.find((k) => k.startsWith(PREFIX + PAGE_PREFIX)) ?? keys[0]!);
+      localStorage.removeItem(keys.find((k) => isPageKey(k.slice(PREFIX.length))) ?? keys[0]!);
     }
     localStorage.setItem(PREFIX + key, raw);
   } catch { /* Full/unavailable storage must not break navigation. */ }
+}
+
+export function invalidateSnapshot(key: string): void {
+  memory.delete(key);
+  pending.delete(key);
+  try { localStorage.removeItem(PREFIX + key); } catch { /* Optional storage. */ }
+}
+
+export function replaceSnapshot<T>(key: string, value: T): void {
+  invalidateSnapshot(key);
+  writeSnapshot(key, value);
 }
 
 export async function fetchCached<T>(key: string, ttl: number, fetcher: () => Promise<T>): Promise<T> {
@@ -89,7 +100,7 @@ export async function fetchCached<T>(key: string, ttl: number, fetcher: () => Pr
   const epoch = generation;
   const start = performance.now();
   const request = Promise.resolve().then(fetcher).then((value) => {
-    if (generation !== epoch) throw new Error('Cache session changed');
+    if (generation !== epoch || pending.get(key) !== request) throw new Error('Cache request superseded');
     writeSnapshot(key, value);
     return value;
   }).finally(() => {

@@ -29,7 +29,7 @@
       <DetailHero
         :src="imageUrl"
         :alt="pageTitle"
-        :empty-label="t('item.noImage')"
+        :empty-label="imageLoading ? t('common.loading') : t('item.noImage')"
       />
 
       <div class="ml-segment" role="tablist">
@@ -54,7 +54,10 @@
         :recipe="recipe"
         :missing="missing"
         :legacy-scheme="scheme"
-        :busy="busy || loading"
+        :busy="busy || loading || recipeLoading"
+        :schemes-loading="schemesLoading"
+        :recipe-loading="recipeLoading"
+        :error="schemeError"
         @create="onCreateScheme"
         @generate="onGenerate"
         @select="onSelectScheme"
@@ -81,11 +84,14 @@
         :sheet="catalogSheet"
         :custom-rulesheet-url="rulesheetUrl"
         :custom-rulesheet-is-image="rulesheetIsImage"
+        :pending="sheetLoading"
+        :error="sheetError"
       />
     </template>
     </LoadFade>
 
     <SchemeChoiceModal
+      v-if="choiceMounted"
       :open="choiceOpen"
       :loading="choiceLoading"
       :busy="busy"
@@ -98,6 +104,7 @@
     />
 
     <SchemeEditModal
+      v-if="editMounted"
       :open="schemeEditOpen"
       :busy="busy"
       :title="schemeEditTitle"
@@ -106,7 +113,6 @@
       :zone-name="zoneName"
       :recipe="recipe"
       :paints="paintsStore.paints"
-      :catalog="paintsStore.catalog"
       :message="message"
       @close="schemeEditOpen = false"
       @save-scheme="onSaveScheme"
@@ -128,6 +134,7 @@
     />
 
     <AiConsultModal
+      v-if="consultMounted"
       :open="consultOpen"
       :busy="busy"
       :prompt="aiPrompt"
@@ -192,11 +199,11 @@ import {
   onIonViewWillLeave,
 } from '@ionic/vue';
 import { ellipsisVerticalOutline } from 'ionicons/icons';
-import { computed, ref } from 'vue';
+import { computed, ref, watch, defineAsyncComponent } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 
-import AiConsultModal from '@/components/AiConsultModal.vue';
+const AiConsultModal = defineAsyncComponent(() => import('@/components/AiConsultModal.vue'));
 import AppPage from '@/components/AppPage.vue';
 import DetailHero from '@/components/DetailHero.vue';
 import EmptyState from '@/components/EmptyState.vue';
@@ -205,8 +212,8 @@ import LoadingSkeleton from '@/components/LoadingSkeleton.vue';
 import MiniatureDetailFields from '@/components/MiniatureDetailFields.vue';
 import MiniatureSchemePanel from '@/components/MiniatureSchemePanel.vue';
 import MiniatureSheetPanel from '@/components/MiniatureSheetPanel.vue';
-import SchemeChoiceModal from '@/components/SchemeChoiceModal.vue';
-import SchemeEditModal from '@/components/SchemeEditModal.vue';
+const SchemeChoiceModal = defineAsyncComponent(() => import('@/components/SchemeChoiceModal.vue'));
+const SchemeEditModal = defineAsyncComponent(() => import('@/components/SchemeEditModal.vue'));
 import { useMiniatureSchemes } from '@/composables/useMiniatureSchemes';
 import {
   COLLECTION_STATUSES,
@@ -218,11 +225,10 @@ import { isImagePath, isPdfPath } from '@/domain/mediaPaths';
 import type { PaintColorSource } from '@/domain/scheme';
 import type { CatalogSheet } from '@/domain/catalogSheet';
 import { paintDisplayName, paintHex } from '@/domain/paint';
+import { cachedCatalogAssets, peekCatalogImage, preloadImage } from '@/services/catalogEntities';
 import { getCatalogSheet } from '@/services/catalogSheetService';
 import {
-  listCatalogAssets,
   resolveCatalogImageUrl,
-  type CatalogAsset,
 } from '@/services/collectionService';
 import { createPrivateSignedUrl } from '@/services/storageService';
 import { useAppStore } from '@/stores/app';
@@ -247,7 +253,14 @@ const item = ref<CollectionItem | null>(null);
 const imageUrl = ref<string | null>(null);
 const rulesheetUrl = ref<string | null>(null);
 const rulesheetPath = ref('');
-const catalogAssets = ref<CatalogAsset[]>([]);
+const sheetLoading = ref(false);
+const sheetError = ref<string | null>(null);
+const schemeError = ref<string | null>(null);
+const imageLoading = ref(false);
+let epoch = 0;
+let sheetEpoch = -1;
+let schemeEpoch = -1;
+let editRevision = 0;
 const catalogSheet = ref<CatalogSheet | null>(null);
 const status = ref<CollectionStatus>('unassembled');
 const notes = ref('');
@@ -271,12 +284,6 @@ const colorSources = computed<PaintColorSource[]>(() => [
     label: paintDisplayName(paint),
     brand: paint.catalogBrand || paint.manualBrand,
     hex: paintHex(paint),
-  })),
-  ...paintsStore.catalog.map((paint) => ({
-    id: paint.id,
-    name: paint.name,
-    brand: paint.brandName,
-    hexApprox: paint.hexApprox,
   })),
 ]);
 const selectedProjectName = computed(() =>
@@ -358,6 +365,9 @@ const {
   aiMessages,
   missing,
   loadSchemes,
+  resetSchemes,
+  schemesLoading,
+  recipeLoading,
   applySchemeDeepLink,
   onCreateScheme,
   onSelectScheme,
@@ -390,6 +400,13 @@ const {
   router,
 });
 
+const choiceMounted = ref(false);
+const editMounted = ref(false);
+const consultMounted = ref(false);
+watch(choiceOpen, (open) => { if (open) choiceMounted.value = true; });
+watch(schemeEditOpen, (open) => { if (open) editMounted.value = true; });
+watch(consultOpen, (open) => { if (open) consultMounted.value = true; });
+
 onIonViewWillEnter(() => {
   void load();
 });
@@ -398,59 +415,93 @@ onIonViewWillLeave(() => {
   void flushSave();
 });
 
+function applyItem(current: CollectionItem): void {
+  item.value = current;
+  status.value = current.status;
+  notes.value = current.notes ?? '';
+  projectId.value = current.projectId ?? '';
+  scheme.value = current.customScheme ?? '';
+  rulesheetPath.value = current.customRulesheetPath ?? '';
+  loading.value = false;
+}
+
+function valid(id: string, version: number): boolean {
+  return epoch === version && String(route.params.id ?? '') === id && item.value?.id === id;
+}
+
+function startSections(current: CollectionItem, version: number): void {
+  const id = current.id;
+  const alive = () => valid(id, version);
+  if (tab.value === 'scheme' && schemeEpoch !== version) {
+    schemeEpoch = version;
+    schemeError.value = null;
+    void paintsStore.refresh();
+    void loadSchemes(id).then(() => { if (alive()) return applySchemeDeepLink(); })
+      .catch((error) => { if (alive()) schemeError.value = String(error.message ?? error); });
+  }
+  if (tab.value === 'miniature') void projectsStore.refreshProjects();
+  if (tab.value === 'sheet' && sheetEpoch !== version) {
+    sheetEpoch = version;
+    sheetLoading.value = true;
+    sheetError.value = null;
+    const assets = current.catalogMiniatureId ? cachedCatalogAssets(current.catalogMiniatureId) : Promise.resolve([]);
+    void Promise.allSettled([
+      current.customRulesheetPath ? createPrivateSignedUrl(current.customRulesheetPath).then((url) => { if (alive()) rulesheetUrl.value = url; }) : Promise.resolve(),
+      current.catalogMiniatureId ? getCatalogSheet(current.catalogMiniatureId, assets, (sheet) => { if (alive()) catalogSheet.value = sheet; }).then((sheet) => { if (alive()) catalogSheet.value = sheet; }) : Promise.resolve(),
+    ]).then((results) => {
+      if (!alive()) return;
+      sheetLoading.value = false;
+      if (results.some((result) => result.status === 'rejected')) sheetError.value = t('collection.loadError');
+    });
+  }
+}
+watch(tab, () => { if (item.value && valid(item.value.id, epoch)) startSections(item.value, epoch); });
+
 async function load(): Promise<void> {
   const id = String(route.params.id ?? '');
+  const version = ++epoch;
   if (item.value?.id !== id) {
-    loading.value = true;
     item.value = null;
-  }
-  message.value = null;
-  try {
-    void projectsStore.refreshProjects();
-    const paintsReady = Promise.all([paintsStore.refresh(), paintsStore.refreshCatalog()]);
-    const nextItem = await collectionStore.loadItem(id);
-    if (String(route.params.id ?? '') !== id) return;
-    item.value = nextItem;
-    if (!item.value) return;
-    const current = item.value;
-    status.value = current.status;
-    notes.value = current.notes ?? '';
-    projectId.value = current.projectId ?? '';
-    scheme.value = current.customScheme ?? '';
-    rulesheetPath.value = current.customRulesheetPath ?? '';
     imageUrl.value = null;
     rulesheetUrl.value = null;
-    catalogAssets.value = [];
     catalogSheet.value = null;
-    const assets = current.catalogMiniatureId ? listCatalogAssets(current.catalogMiniatureId) : Promise.resolve([]);
-    const currentRoute = () => item.value?.id === id && String(route.params.id ?? '') === id;
-    await Promise.all([
-      (async () => {
-        const custom = current.customImagePath ? await createPrivateSignedUrl(current.customImagePath) : null;
-        const url = custom || await resolveCatalogImageUrl(await assets);
-        if (currentRoute()) imageUrl.value = url;
-      })(),
-      (async () => {
-        const url = current.customRulesheetPath ? await createPrivateSignedUrl(current.customRulesheetPath) : null;
-        if (currentRoute()) rulesheetUrl.value = url;
-      })(),
-      assets.then((rows) => { if (currentRoute()) catalogAssets.value = rows; }),
-      current.catalogMiniatureId
-        ? getCatalogSheet(current.catalogMiniatureId, assets).then((sheet) => { if (currentRoute()) catalogSheet.value = sheet; })
-        : Promise.resolve(),
-      currentRoute() ? loadSchemes(id) : Promise.resolve(),
-      paintsReady,
-    ]);
-  } catch (error) {
-    message.value = error instanceof Error ? error.message : t('collection.loadError');
-  } finally {
-    loading.value = false;
+    resetSchemes();
   }
-
-  if (String(route.params.id ?? '') === id && item.value?.id === id) await applySchemeDeepLink();
+  message.value = null;
+  const cached = collectionStore.peekItem(id);
+  imageLoading.value = true;
+  if (cached && (!item.value || (!busy.value && item.value.status === status.value && (item.value.notes ?? '') === notes.value && (item.value.projectId ?? '') === projectId.value))) applyItem(cached);
+  loading.value = !item.value;
+  imageUrl.value ||= collectionStore.imageUrls[id] || (cached?.catalogMiniatureId && peekCatalogImage(cached.catalogMiniatureId)) || null;
+  const revision = editRevision;
+  const originalItem = item.value;
+  const clean = !originalItem || (originalItem.status === status.value && (originalItem.notes ?? '') === notes.value && (originalItem.projectId ?? '') === projectId.value);
+  if (item.value) startSections(item.value, version);
+  try {
+    const nextItem = await collectionStore.loadItem(id);
+    if (version !== epoch || String(route.params.id ?? '') !== id) return;
+    if (!nextItem) { item.value = null; return; }
+    if (editRevision === revision && clean && !busy.value) applyItem(nextItem);
+    startSections(nextItem, version);
+    imageLoading.value = true;
+    const current = nextItem;
+    void (async () => {
+      try {
+        const custom = current.customImagePath ? await createPrivateSignedUrl(current.customImagePath) : null;
+        const url = custom || (current.catalogMiniatureId ? await resolveCatalogImageUrl(await cachedCatalogAssets(current.catalogMiniatureId)) : null);
+        if (url && await preloadImage(url) && valid(id, version)) imageUrl.value = url;
+      } catch { /* Keep the thumbnail if the full image fails. */ }
+      finally { if (valid(id, version)) imageLoading.value = false; }
+    })();
+  } catch (error) {
+    if (version === epoch) message.value = error instanceof Error ? error.message : t('collection.loadError');
+  } finally {
+    if (version === epoch) loading.value = false;
+  }
 }
 
 function onNotesChange(value: string): void {
+  editRevision++;
   notes.value = value;
   if (notesTimer) {
     clearTimeout(notesTimer);
@@ -480,6 +531,7 @@ async function saveNow(): Promise<void> {
   if (unchanged) {
     return;
   }
+  editRevision++;
   busy.value = true;
   message.value = null;
   try {

@@ -2,6 +2,7 @@ import { optionalText } from '@/domain/customMiniature';
 import {
   isPaintStatus,
   type CatalogPaint,
+  type CatalogPaintFilters,
   type PaintStatus,
   type UserPaint,
 } from '@/domain/paint';
@@ -159,6 +160,34 @@ export async function listCatalogPaints(): Promise<CatalogPaint[]> {
   }
 
   return rows.map(mapCatalogPaint);
+}
+
+export interface PaintFacet { brandName: string; rangeName: string | null; count: number }
+export interface PaintPage { entries: CatalogPaint[]; hasMore: boolean }
+export const PAINT_PAGE_SIZE = 40;
+
+export async function listPaintFacets(): Promise<PaintFacet[]> {
+  const { data, error } = await requireClient().from('paint_catalog_facets')
+    .select('brand_name, range_name, paint_count').order('brand_name').order('range_name');
+  throwIfError(error);
+  return ((data ?? []) as { brand_name: string; range_name: string | null; paint_count: number }[])
+    .map((row) => ({ brandName: row.brand_name, rangeName: row.range_name, count: row.paint_count }));
+}
+
+export async function listPaintPage(filters: CatalogPaintFilters, offset: number): Promise<PaintPage> {
+  let query = requireClient().from('paint_catalog_browse')
+    .select('id, name, reference, paint_type, hex_approx, brand_name, range_name');
+  if (filters.brand !== 'all') query = query.eq('brand_name', filters.brand);
+  if (filters.range !== 'all') query = query.eq('range_name', filters.range);
+  if (filters.query.trim()) query = query.ilike('search_text', '%' + filters.query.trim().replace(/[\\%_]/g, '\\$&') + '%');
+  // One extra record determines whether another page exists without an exact count scan.
+  const { data, error } = await query.order('name').order('id').range(offset, offset + PAINT_PAGE_SIZE);
+  throwIfError(error);
+  const rows = (data ?? []) as (Omit<CatalogPaintRow, 'paint_brands' | 'paint_ranges'> & { brand_name: string; range_name: string | null })[];
+  return { entries: rows.slice(0, PAINT_PAGE_SIZE).map((row) => ({
+    id: row.id, name: row.name, reference: row.reference, paintType: row.paint_type, hexApprox: row.hex_approx,
+    brandName: row.brand_name, rangeName: row.range_name,
+  })), hasMore: rows.length > PAINT_PAGE_SIZE };
 }
 
 export async function createManualPaint(input: {

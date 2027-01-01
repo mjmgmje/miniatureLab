@@ -156,6 +156,8 @@
                 v-if="addingPaintLayerId === layer.id"
                 :query="paintQuery"
                 :choices="paintChoices"
+                :loading="paintSearchLoading"
+                :error="paintSearchError"
                 :busy="busy"
                 @update:query="paintQuery = $event"
                 @choose="emitChosenPaint(layer, $event)"
@@ -322,6 +324,8 @@ import SchemePaintPicker from '@/components/SchemePaintPicker.vue';
 import { buildPaintChoices, type PaintChoice } from '@/domain/paintChoices';
 import type { PaintingRecipe, RecipeStep } from '@/domain/scheme';
 import type { CatalogPaint, UserPaint } from '@/domain/paint';
+import { cacheScope, CATALOG_TTL, fetchCached } from '@/services/dataCache';
+import { listPaintPage } from '@/services/paintService';
 
 type NameSheetKind = 'zone' | 'step' | 'rename-zone' | 'rename-step' | '';
 
@@ -334,7 +338,6 @@ const props = defineProps<{
   zoneName: string;
   recipe: PaintingRecipe | null;
   paints: UserPaint[];
-  catalog: CatalogPaint[];
   message: string | null;
 }>();
 
@@ -363,6 +366,26 @@ const openParts = reactive<Record<string, boolean>>({});
 const descriptionOpen = ref(false);
 const addingPaintLayerId = ref('');
 const paintQuery = ref('');
+const paintResults = ref<CatalogPaint[]>([]);
+const paintSearchLoading = ref(false);
+const paintSearchError = ref<string | null>(null);
+watch([paintQuery, addingPaintLayerId, () => props.open, cacheScope], ([query, layerId, open, scope], _, onCleanup) => {
+  paintResults.value = [];
+  paintSearchError.value = null;
+  paintSearchLoading.value = Boolean(query.trim() && layerId && open && scope);
+  if (!paintSearchLoading.value) return;
+  let active = true;
+  const input = { query: query.trim(), brand: 'all', range: 'all' };
+  const timer = setTimeout(async () => {
+    try {
+      const page = await fetchCached('paint-page:' + JSON.stringify(input) + ':0', CATALOG_TTL, () => listPaintPage(input, 0));
+      if (active) paintResults.value = page.entries;
+    } catch (error) {
+      if (active) paintSearchError.value = String(error instanceof Error ? error.message : error);
+    } finally { if (active) paintSearchLoading.value = false; }
+  }, 250);
+  onCleanup(() => { active = false; clearTimeout(timer); });
+});
 const editorMenuKind = ref<'zone' | 'step' | ''>('');
 const activeZoneId = ref('');
 const activeLayerId = ref('');
@@ -544,7 +567,7 @@ const paintChoices = computed(() =>
   buildPaintChoices({
     layer: addingPaintLayer.value,
     paints: props.paints,
-    catalog: props.catalog,
+    catalog: paintResults.value,
     query: paintQuery.value,
   }),
 );

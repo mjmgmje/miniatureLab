@@ -35,6 +35,25 @@ export const useAuthStore = defineStore('auth', () => {
   let unsubscribeAuth: (() => void) | null = null;
   let unsubscribeNative: (() => void) | null = null;
   let initializePromise: Promise<void> | null = null;
+  let sessionEpoch = 0;
+  let checking: { token: string; promise: Promise<void> } | null = null;
+  let profileEpoch = 0;
+  let profileFlight: Promise<void> | null = null;
+
+  function refreshProfile(userId: string): Promise<void> {
+    if (profileFlight) return profileFlight;
+    const epoch = ++profileEpoch;
+    const request = loadOwnProfile().then((next) => {
+      if (session.value?.user.id !== userId || epoch !== profileEpoch) return;
+      profile.value = next;
+      const appStore = useAppStore();
+      if (next.locale !== appStore.locale) appStore.changeLocale(next.locale);
+    }).catch((error: unknown) => {
+      if (session.value?.user.id === userId && epoch === profileEpoch) setError(error);
+    }).finally(() => { if (profileFlight === request) profileFlight = null; });
+    profileFlight = request;
+    return request;
+  }
 
   function setError(error: unknown): void {
     if (error instanceof Error && error.message) {
@@ -46,24 +65,36 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function applySession(nextSession: Session | null): Promise<void> {
     if (!nextSession) {
+      sessionEpoch++;
+      profileEpoch++;
+      checking = null;
+      profileFlight = null;
       setCacheScope(null);
       session.value = null;
       profile.value = null;
       return;
     }
-
-    const authorized = await assertAuthorizedSession(nextSession);
-    session.value = authorized;
-    if (!authorized) {
-      profile.value = null;
-      return;
-    }
-
-    profile.value = await loadOwnProfile();
-    const appStore = useAppStore();
-    if (profile.value.locale !== appStore.locale) {
-      appStore.changeLocale(profile.value.locale);
-    }
+    // Same token was already authorized. INITIAL_SESSION and SIGNED_IN may repeat.
+    if (session.value?.access_token === nextSession.access_token) return;
+    if (checking?.token === nextSession.access_token) return checking.promise;
+    const epoch = ++sessionEpoch;
+    const request = (async () => {
+      const authorized = await assertAuthorizedSession(nextSession);
+      if (epoch !== sessionEpoch) return;
+      const changed = session.value?.user.id !== authorized?.user.id;
+      if (changed) {
+        profileEpoch++;
+        profileFlight = null;
+        profile.value = null;
+      }
+      session.value = authorized;
+      // Authorization stays blocking; profile retrieval does not gate the initial route.
+      if (authorized && !profile.value) void refreshProfile(authorized.user.id);
+    })().catch((error: unknown) => {
+      if (epoch === sessionEpoch) throw error;
+    }).finally(() => { if (checking?.promise === request) checking = null; });
+    checking = { token: nextSession.access_token, promise: request };
+    return request;
   }
 
   async function initialize(): Promise<void> {
@@ -180,9 +211,7 @@ export const useAuthStore = defineStore('auth', () => {
     errorMessage.value = null;
     try {
       await signOut();
-      setCacheScope(null);
-      session.value = null;
-      profile.value = null;
+      await applySession(null);
     } catch (error) {
       setError(error);
       throw error;
@@ -195,6 +224,8 @@ export const useAuthStore = defineStore('auth', () => {
     busy.value = true;
     errorMessage.value = null;
     try {
+      profileEpoch++;
+      profileFlight = null;
       profile.value = await updateOwnProfile({ displayName, locale });
       useAppStore().changeLocale(locale);
     } catch (error) {
@@ -210,9 +241,7 @@ export const useAuthStore = defineStore('auth', () => {
     errorMessage.value = null;
     try {
       await deleteOwnAccount();
-      setCacheScope(null);
-      session.value = null;
-      profile.value = null;
+      await applySession(null);
     } catch (error) {
       setError(error);
       throw error;

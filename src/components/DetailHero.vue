@@ -4,6 +4,8 @@
     :class="imageClass"
     :src="src"
     :alt="alt"
+    decoding="async"
+    fetchpriority="high"
   >
   <div
     v-else-if="emptyLabel"

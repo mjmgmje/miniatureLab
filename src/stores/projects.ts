@@ -5,7 +5,7 @@ import { useCachedResource } from '@/composables/useCachedResource';
 import { isSupabaseConfigured } from '@/config/publicEnv';
 import { projectProgress, type CollectionItem } from '@/domain/collection';
 import type { ProjectRecord } from '@/domain/project';
-import { cacheScope, USER_TTL } from '@/services/dataCache';
+import { cacheScope, fetchCached, readSnapshot, replaceSnapshot, USER_TTL } from '@/services/dataCache';
 import {
   createProject,
   deleteProject,
@@ -36,8 +36,18 @@ export const useProjectsStore = defineStore('projects', () => {
       ? [[project.id, urls[project.coverStoragePath]!]] : []));
   }
 
+  const membership = computed(() => {
+    const map = new Map<string, CollectionItem[]>();
+    for (const item of collection.value) {
+      if (!item.projectId) continue;
+      const rows = map.get(item.projectId) ?? [];
+      rows.push(item);
+      map.set(item.projectId, rows);
+    }
+    return map;
+  });
   function miniaturesFor(projectId: string): CollectionItem[] {
-    return collection.value.filter((item) => item.projectId === projectId);
+    return membership.value.get(projectId) ?? [];
   }
 
   function progressFor(projectId: string): number {
@@ -46,19 +56,28 @@ export const useProjectsStore = defineStore('projects', () => {
 
   const refreshProjects = () => resource.refresh();
   async function refresh(): Promise<void> {
-    await Promise.all([refreshProjects(), collectionStore.refreshItems()]);
-    void refreshCovers();
+    await Promise.all([refreshProjects().then(() => { void refreshCovers().catch(() => undefined); }), collectionStore.refreshItems()]);
+  }
+
+  function peekProject(id: string): ProjectRecord | null {
+    const list = projects.value.find((row) => row.id === id);
+    const snapshot = readSnapshot<ProjectRecord | null>('project-detail:' + id);
+    const detail = snapshot?.value;
+    if (snapshot && detail === null && Date.now() - snapshot.at < USER_TTL) return null;
+    if (detail && (!list || detail.updatedAt > list.updatedAt)) return detail;
+    return list ?? null;
   }
 
   async function loadProject(id: string): Promise<ProjectRecord | null> {
-    const cached = projects.value.find((project) => project.id === id);
-    if (cached && resource.fresh()) return cached;
-    try { return await getProject(id); }
-    catch (error) { if (cached) return cached; throw error; }
+    const cached = peekProject(id);
+    if (cached && resource.fresh() && projects.value.some((row) => row.id === id)) return cached;
+    try { return await fetchCached('project-detail:' + id, USER_TTL, () => getProject(id)); }
+    catch (error) { if (cached && cacheScope.value === cached.userId) return cached; throw error; }
   }
 
   function upsert(project: ProjectRecord): void {
     if (project.userId !== cacheScope.value) return;
+    replaceSnapshot('project-detail:' + project.id, project);
     resource.update((rows) => [project, ...rows.filter((row) => row.id !== project.id)]);
   }
 
@@ -92,6 +111,7 @@ export const useProjectsStore = defineStore('projects', () => {
     const owner = cacheScope.value;
     await deleteProject(id);
     if (owner !== cacheScope.value) return;
+    replaceSnapshot('project-detail:' + id, null);
     resource.update((rows) => rows.filter((row) => row.id !== id));
     collectionStore.updateProjectReferences(id, null);
   }
@@ -111,12 +131,14 @@ export const useProjectsStore = defineStore('projects', () => {
     errorMessage,
     projects,
     collection,
+    hasCollection: computed(() => collectionStore.hasItems),
     coverUrls,
     miniaturesFor,
     progressFor,
     refresh,
     refreshProjects,
     loadProject,
+    peekProject,
     addProject,
     saveProject,
     removeProject,

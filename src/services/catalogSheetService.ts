@@ -40,7 +40,7 @@ async function resolveRulesheetAsset(asset: CatalogAsset): Promise<string | null
   return asset.externalUrl?.trim() || null;
 }
 
-export async function getCatalogSheet(catalogMiniatureId: string, knownAssets?: Promise<CatalogAsset[]>): Promise<CatalogSheet | null> {
+export async function getCatalogSheet(catalogMiniatureId: string, knownAssets?: Promise<CatalogAsset[]>, onMetadata?: (sheet: CatalogSheet) => void): Promise<CatalogSheet | null> {
   const supabase = requireClient();
   const [{ data: miniature, error: miniatureError }, { data: externalRows, error: externalError }, assets] =
     await Promise.all([
@@ -75,10 +75,9 @@ export async function getCatalogSheet(catalogMiniatureId: string, knownAssets?: 
     ?? null;
 
   const rulesheet = assets.find((asset) => asset.kind === 'rulesheet') ?? null;
-  const rulesheetUrl = rulesheet ? await resolveRulesheetAsset(rulesheet) : null;
   const rulesheetPath = rulesheet?.storagePath || rulesheet?.externalUrl || '';
 
-  return {
+  const sheet: CatalogSheet = {
     catalogMiniatureId: row.id,
     nameEn: row.name_en,
     nameEs: row.name_es,
@@ -89,7 +88,10 @@ export async function getCatalogSheet(catalogMiniatureId: string, knownAssets?: 
     sourceSlug: preferred?.source?.slug ?? null,
     stats: preferred?.parsed.stats ?? parseCatalogSheetMetadata(null).stats,
     sheetUrl: assets.find((asset) => asset.kind === 'external_link')?.externalUrl ?? null,
-    rulesheetUrl,
-    rulesheetIsImage: Boolean(rulesheetUrl && isImagePath(rulesheetPath) && !isPdfPath(rulesheetPath)),
+    rulesheetUrl: null,
+    rulesheetIsImage: false,
   };
+  onMetadata?.(sheet);
+  const rulesheetUrl = rulesheet ? await resolveRulesheetAsset(rulesheet) : null;
+  return { ...sheet, rulesheetUrl, rulesheetIsImage: Boolean(rulesheetUrl && isImagePath(rulesheetPath) && !isPdfPath(rulesheetPath)) };
 }

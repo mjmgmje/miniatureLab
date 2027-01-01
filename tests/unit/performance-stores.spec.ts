@@ -9,7 +9,7 @@ import { useProjectsStore } from '@/stores/projects';
 
 const mocks = vi.hoisted(() => ({
   collection: vi.fn(), games: vi.fn(), factions: vi.fn(), catalogImages: vi.fn(),
-  updateItem: vi.fn(), projects: vi.fn(), signPaths: vi.fn(), paints: vi.fn(), paintCatalog: vi.fn(),
+  updateItem: vi.fn(), projects: vi.fn(), signPaths: vi.fn(), paints: vi.fn(), paintCatalog: vi.fn(), facets: vi.fn(),
 }));
 vi.mock('@/services/catalogLookupService', () => ({
   listGames: mocks.games, listFactions: mocks.factions, listCatalogImageUrls: mocks.catalogImages,
@@ -23,7 +23,7 @@ vi.mock('@/services/projectService', () => ({
   setProjectCover: vi.fn(), updateProject: vi.fn(),
 }));
 vi.mock('@/services/paintService', () => ({
-  listUserPaints: mocks.paints, listCatalogPaints: mocks.paintCatalog, addCatalogPaint: vi.fn(),
+  listUserPaints: mocks.paints, listCatalogPaints: mocks.paintCatalog, listPaintFacets: mocks.facets, addCatalogPaint: vi.fn(),
   createManualPaint: vi.fn(), deleteUserPaint: vi.fn(), getUserPaint: vi.fn(), updateUserPaint: vi.fn(),
 }));
 vi.mock('@/services/storageService', () => ({ PRIVATE_BUCKET: 'user-private', signPaths: mocks.signPaths }));
@@ -34,7 +34,7 @@ describe('separated page data', () => {
     setCacheScope('owner');
     setActivePinia(createPinia());
     vi.clearAllMocks();
-    for (const mock of [mocks.collection, mocks.games, mocks.factions, mocks.projects, mocks.paints, mocks.paintCatalog]) mock.mockResolvedValue([]);
+    for (const mock of [mocks.collection, mocks.games, mocks.factions, mocks.projects, mocks.paints, mocks.paintCatalog, mocks.facets]) mock.mockResolvedValue([]);
     mocks.signPaths.mockResolvedValue({});
   });
   afterEach(() => setCacheScope(null));
@@ -67,7 +67,8 @@ describe('separated page data', () => {
     await paints.refresh();
     expect(mocks.paints).toHaveBeenCalledTimes(1);
     expect(mocks.paintCatalog).not.toHaveBeenCalled();
-    await paints.refreshCatalog();
-    expect(mocks.paintCatalog).toHaveBeenCalledTimes(1);
+    await paints.refreshFacets();
+    expect(mocks.facets).toHaveBeenCalledTimes(1);
+    expect(mocks.paintCatalog).not.toHaveBeenCalled();
   });
 });

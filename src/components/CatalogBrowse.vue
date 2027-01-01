@@ -44,6 +44,7 @@
       :subtitle="subtitleFor(entry)"
       :to="detailPath(entry.id)"
       :image-src="imageUrls[entry.id]"
+      @visible="prefetchNext(entry.id)"
       :fallback="t('collection.catalogBadge')"
       :trailing="mode === 'add' ? 'add' : 'chevron'"
       :action-label="t('catalogAdd.add')"
@@ -103,6 +104,7 @@ import {
   hasActiveCatalogFilters,
 } from '@/domain/catalog';
 import { listCatalogPage, listCatalogImageUrls, type CatalogPage, type CatalogMiniatureOption } from '@/services/catalogLookupService';
+import { rememberCatalogEntries, rememberCatalogImages } from '@/services/catalogEntities';
 import { cacheScope, CATALOG_TTL, fetchCached, readSnapshot } from '@/services/dataCache';
 import { useAppStore } from '@/stores/app';
 import { useCollectionStore } from '@/stores/collection';
@@ -175,7 +177,8 @@ let imagesAt = 0;
 const filters = () => ({ query: query.value.trim(), game: game.value, faction: faction.value });
 const pageKey = (offset: number) => 'miniatures:' + JSON.stringify(filters()) + ':' + offset;
 
-function applyPage(page: CatalogPage, offset: number): void {
+function applyPage(page: CatalogPage, offset: number, at = Date.now()): void {
+  rememberCatalogEntries(page.entries, at);
   entries.value = offset ? [...entries.value.slice(0, offset), ...page.entries] : page.entries;
   total.value = page.total;
   emit('count', page.total);
@@ -184,7 +187,7 @@ function applyPage(page: CatalogPage, offset: number): void {
 async function loadImages(ids: string[], epoch: number): Promise<void> {
   try {
     const urls = await listCatalogImageUrls(ids);
-    if (generation === epoch) imageUrls.value = { ...imageUrls.value, ...urls };
+    if (generation === epoch) { rememberCatalogImages(urls); imageUrls.value = { ...imageUrls.value, ...urls }; }
   } catch { /* Missing images must not block browsing. */ }
 }
 
@@ -198,12 +201,12 @@ async function loadPage(offset: number): Promise<void> {
   try {
     const saved = readSnapshot<CatalogPage>(key);
     if (saved) {
-      applyPage(saved.value, offset);
+      applyPage(saved.value, offset, saved.at);
       void loadImages(saved.value.entries.map((entry) => entry.id), epoch);
     }
     const page = await fetchCached(key, CATALOG_TTL, () => listCatalogPage(input, offset));
     if (generation !== epoch) return;
-    applyPage(page, offset);
+    applyPage(page, offset, readSnapshot<CatalogPage>(key)?.at);
     if (!saved || saved.value !== page) void loadImages(page.entries.map((entry) => entry.id), epoch);
     imagesAt = Date.now();
   } catch (error) {
@@ -234,6 +237,12 @@ function refresh(): void {
   currentKey = key;
   imageUrls.value = {};
   void loadPage(0);
+}
+function prefetchNext(id: string): void {
+  if (loading.value || !hasMore.value || entries.value.at(-1)?.id !== id) return;
+  const offset = entries.value.length;
+  const input = filters();
+  void fetchCached(pageKey(offset), CATALOG_TTL, () => listCatalogPage(input, offset)).catch(() => undefined);
 }
 function showMore(): void {
   if (!loading.value && hasMore.value) void loadPage(entries.value.length);

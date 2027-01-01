@@ -9,6 +9,7 @@ interface CachedResource<T> {
   refresh: (force?: boolean) => Promise<void>;
   update: (transform: (value: T) => T) => void;
   fresh: () => boolean;
+  initialized: Ref<boolean>;
 }
 
 /** A resource renders its last authorized snapshot while it revalidates in the background. */
@@ -16,6 +17,7 @@ export function useCachedResource<T>(key: string, initial: () => T, ttl: number,
   const data = shallowRef<T>(initial());
   const loading = ref(false);
   const error = ref<string | null>(null);
+  const initialized = ref(false);
   let at = 0;
   let revision = 0;
   let flight: Promise<void> | null = null;
@@ -26,6 +28,7 @@ export function useCachedResource<T>(key: string, initial: () => T, ttl: number,
     const saved = readSnapshot<T>(key);
     data.value = saved?.value ?? initial();
     at = saved?.at ?? 0;
+    initialized.value = Boolean(at);
     loading.value = false;
     error.value = null;
   }, { immediate: true, flush: 'sync' });
@@ -42,6 +45,7 @@ export function useCachedResource<T>(key: string, initial: () => T, ttl: number,
       if (revision !== epoch) return;
       data.value = value;
       at = Date.now();
+      initialized.value = true;
       writeSnapshot(key, value, at);
     }).catch((failure: unknown) => {
       if (revision === epoch) error.value = failure instanceof Error ? failure.message : String(failure);
@@ -71,5 +75,5 @@ export function useCachedResource<T>(key: string, initial: () => T, ttl: number,
   }
 
   function fresh(): boolean { return at > 0 && Date.now() - at < ttl; }
-  return { data, loading, error, refresh, update, fresh };
+  return { data, loading, error, refresh, update, fresh, initialized };
 }

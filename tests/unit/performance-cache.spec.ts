@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useCachedResource } from '@/composables/useCachedResource';
-import { fetchCached, readSnapshot, setCacheScope, writeSnapshot } from '@/services/dataCache';
+import { fetchCached, readSnapshot, replaceSnapshot, setCacheScope, writeSnapshot } from '@/services/dataCache';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -71,6 +71,16 @@ describe('account-scoped performance cache', () => {
     await fetchCached('miniatures:first', 1000, fetcher);
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(readSnapshot('miniatures:second')).toBeNull();
+  });
+
+  it('does not let an old detail request overwrite a confirmed mutation', async () => {
+    const late = deferred<string>();
+    const request = fetchCached('collection-detail:m1', 1000, () => late.promise);
+    const rejected = expect(request).rejects.toThrow('superseded');
+    replaceSnapshot('collection-detail:m1', 'changed');
+    late.resolve('old');
+    await rejected;
+    expect(readSnapshot('collection-detail:m1')?.value).toBe('changed');
   });
 
   it('retains cached data on a failed background refresh', async () => {
