@@ -39,10 +39,9 @@
 </template>
 
 <script setup lang="ts">
-import { IonContent, IonHeader, IonIcon, IonPage } from '@ionic/vue';
+import { IonContent, IonHeader, IonIcon, IonPage, useIonRouter } from '@ionic/vue';
 import { chevronBackOutline } from 'ionicons/icons';
 import { useI18n } from 'vue-i18n';
-import { useRouter } from 'vue-router';
 
 import BrandMark from '@/components/BrandMark.vue';
 
@@ -65,13 +64,9 @@ const props = withDefaults(
 );
 
 const { t } = useI18n();
-const router = useRouter();
+const router = useIonRouter();
 
 function goBack(): void {
-  if (window.history.length > 1) {
-    router.back();
-    return;
-  }
-  void router.replace(props.backHref);
+  router.navigate(props.backHref, 'root', 'replace');
 }
 </script>
