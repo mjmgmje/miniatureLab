@@ -10,7 +10,9 @@
         @input="onQuery"
       >
     </label>
-    <p v-if="query.trim() && choices.length === 0" class="ml-note">
+    <p v-if="error" class="ml-note">{{ error }}</p>
+    <p v-if="loading" class="ml-note">{{ t('common.loading') }}</p>
+    <p v-if="query.trim() && choices.length === 0 && !loading && !error" class="ml-note">
       {{ t('scheme.paintNoResults') }}
     </p>
     <div v-else-if="choices.length" class="ml-paint-picker-list">
@@ -47,6 +49,8 @@ defineProps<{
   query: string;
   choices: PaintChoice[];
   busy: boolean;
+  loading?: boolean;
+  error?: string | null;
 }>();
 
 const emit = defineEmits<{

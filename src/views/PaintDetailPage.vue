@@ -184,29 +184,36 @@ onIonViewWillEnter(() => {
   void load();
 });
 
+function applyPaint(row: UserPaint): void {
+  paint.value = row;
+  name.value = row.manualName ?? paintDisplayName(row);
+  brand.value = row.manualBrand ?? '';
+  reference.value = row.manualReference ?? '';
+  hex.value = row.manualHex ?? '';
+  status.value = row.status;
+  notes.value = row.notes ?? '';
+  loading.value = false;
+}
+let loadEpoch = 0;
+const formSnapshot = () => JSON.stringify([name.value, brand.value, reference.value, hex.value, status.value, notes.value]);
 async function load(): Promise<void> {
   const id = String(route.params.id ?? '');
-  if (paint.value?.id !== id) {
-    loading.value = true;
-    paint.value = null;
-  }
+  const version = ++loadEpoch;
+  if (paint.value?.id !== id) paint.value = null;
   message.value = null;
+  const cached = paintsStore.peekPaint(id);
+  if (cached) applyPaint(cached);
+  loading.value = !paint.value;
+  const initial = formSnapshot();
+  const previous = paint.value;
   try {
-    paint.value = await paintsStore.loadPaint(id);
-    if (!paint.value) {
-      return;
-    }
-    name.value = paint.value.manualName ?? paintDisplayName(paint.value);
-    brand.value = paint.value.manualBrand ?? '';
-    reference.value = paint.value.manualReference ?? '';
-    hex.value = paint.value.manualHex ?? '';
-    status.value = paint.value.status;
-    notes.value = paint.value.notes ?? '';
+    const row = await paintsStore.loadPaint(id);
+    if (version !== loadEpoch || String(route.params.id ?? '') !== id) return;
+    if (!row) paint.value = null;
+    else if (!busy.value && previous === paint.value && initial === formSnapshot()) applyPaint(row);
   } catch (error) {
-    message.value = error instanceof Error ? error.message : t('paints.loadError');
-  } finally {
-    loading.value = false;
-  }
+    if (version === loadEpoch) message.value = error instanceof Error ? error.message : t('paints.loadError');
+  } finally { if (version === loadEpoch) loading.value = false; }
 }
 
 async function onSave(): Promise<void> {

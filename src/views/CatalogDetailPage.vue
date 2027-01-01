@@ -23,7 +23,7 @@
       <DetailHero
         :src="imageUrl"
         :alt="pageTitle"
-        :empty-label="t('item.noImage')"
+        :empty-label="imageLoading ? t('common.loading') : t('item.noImage')"
       />
 
       <section class="ml-surface ml-form ion-padding">
@@ -32,12 +32,12 @@
           {{ ownedCount === 1 ? t('explore.inCollectionOne') : t('explore.inCollectionMany', { count: ownedCount }) }}
         </p>
       </section>
-      <MiniatureSheetPanel :sheet="catalogSheet" />
+      <MiniatureSheetPanel :sheet="catalogSheet" :pending="sheetLoading" :error="sheetError" />
       <section class="ml-paint-edit">
         <PickerField
           :label="t('item.project')"
           :value="selectedProjectName"
-          @open="projectOpen = true"
+          @open="openProjects"
         />
         <button class="ml-btn-primary" type="button" :disabled="busy" @click="onAdd">
           {{ t('catalogAdd.add') }}
@@ -71,9 +71,10 @@ import MiniatureSheetPanel from '@/components/MiniatureSheetPanel.vue';
 import PickerField from '@/components/PickerField.vue';
 import { catalogDisplayName, catalogSubtitle } from '@/domain/catalog';
 import type { CatalogSheet } from '@/domain/catalogSheet';
-import { getCatalogMiniature, type CatalogMiniatureOption } from '@/services/catalogLookupService';
+import { type CatalogMiniatureOption } from '@/services/catalogLookupService';
 import { getCatalogSheet } from '@/services/catalogSheetService';
-import { listCatalogAssets, resolveCatalogImageUrl } from '@/services/collectionService';
+import { cachedCatalogAssets, loadCatalogEntry, peekCatalogEntry, peekCatalogImage, preloadImage } from '@/services/catalogEntities';
+import { resolveCatalogImageUrl } from '@/services/collectionService';
 import { useAppStore } from '@/stores/app';
 import { useCollectionStore } from '@/stores/collection';
 import { useProjectsStore } from '@/stores/projects';
@@ -87,6 +88,10 @@ const projectsStore = useProjectsStore();
 const locale = computed(() => appStore.locale);
 
 const loading = ref(true);
+const imageLoading = ref(false);
+const sheetLoading = ref(false);
+const sheetError = ref<string | null>(null);
+let epoch = 0;
 const busy = ref(false);
 const entry = ref<CatalogMiniatureOption | null>(null);
 const imageUrl = ref<string | null>(null);
@@ -136,32 +141,41 @@ onIonViewWillEnter(() => {
   void load();
 });
 
+async function openProjects(): Promise<void> {
+  await projectsStore.refreshProjects();
+  projectOpen.value = true;
+}
 async function load(): Promise<void> {
   const id = String(route.params.id ?? '');
+  const version = ++epoch;
+  const alive = () => version === epoch && String(route.params.id ?? '') === id;
   if (entry.value?.id !== id) {
-    loading.value = true;
-    entry.value = null;
-  }
-  message.value = null;
-  try {
-    void collectionStore.refreshItems();
-    void projectsStore.refreshProjects();
-    const nextEntry = await getCatalogMiniature(id);
-    if (String(route.params.id ?? '') !== id) return;
-    entry.value = nextEntry;
-    imageUrl.value = null;
+    entry.value = peekCatalogEntry(id);
+    imageUrl.value = peekCatalogImage(id);
     catalogSheet.value = null;
-    if (!entry.value) return;
-    loading.value = false;
-    const assets = listCatalogAssets(id);
-    await Promise.all([
-      assets.then(resolveCatalogImageUrl).then((url) => { if (entry.value?.id === id) imageUrl.value = url; }),
-      getCatalogSheet(id, assets).then((sheet) => { if (entry.value?.id === id) catalogSheet.value = sheet; }),
-    ]);
+    projectId.value = '';
+  }
+  loading.value = !entry.value;
+  message.value = null;
+  void collectionStore.refreshItems();
+  imageLoading.value = true;
+  sheetLoading.value = true;
+  sheetError.value = null;
+  const assets = cachedCatalogAssets(id);
+  void assets.then(resolveCatalogImageUrl).then(async (url) => {
+    if (url && await preloadImage(url) && alive()) imageUrl.value = url;
+  }).catch(() => undefined).finally(() => { if (alive()) imageLoading.value = false; });
+  void getCatalogSheet(id, assets, (sheet) => { if (alive()) catalogSheet.value = sheet; }).then((sheet) => {
+    if (alive()) catalogSheet.value = sheet;
+  }).catch((error) => { if (alive()) sheetError.value = String(error.message ?? error); })
+    .finally(() => { if (alive()) sheetLoading.value = false; });
+  try {
+    const nextEntry = await loadCatalogEntry(id);
+    if (alive()) entry.value = nextEntry;
   } catch (error) {
-    message.value = error instanceof Error ? error.message : t('collection.loadError');
+    if (alive()) message.value = error instanceof Error ? error.message : t('collection.loadError');
   } finally {
-    loading.value = false;
+    if (alive()) loading.value = false;
   }
 }
 

@@ -31,6 +31,9 @@ interface MiniatureSchemesApi {
   activeScheme: ComputedRef<PaintingScheme | null>;
   recipe: Ref<PaintingRecipe | null>;
   schemePreviewUrl: Ref<string | null>;
+  schemesLoading: Ref<boolean>;
+  recipeLoading: Ref<boolean>;
+  resetSchemes: () => void;
   schemeEditOpen: Ref<boolean>;
   schemeEditTitle: Ref<string>;
   schemeName: Ref<string>;
@@ -100,6 +103,10 @@ export function useMiniatureSchemes(input: {
   const activeSchemeId = ref('');
   const recipe = ref<PaintingRecipe | null>(null);
   const schemePreviewUrl = ref<string | null>(null);
+  const schemesLoading = ref(false);
+  const recipeLoading = ref(false);
+  let schemeEpoch = 0;
+  let recipeEpoch = 0;
   const schemeEditOpen = ref(false);
   const schemeEditTitle = ref('');
   const openedSchemeActionForId = ref('');
@@ -121,7 +128,7 @@ export function useMiniatureSchemes(input: {
     () => schemes.value.find((entry) => entry.id === activeSchemeId.value) ?? schemes.value[0] ?? null,
   );
   const missing = computed(() => {
-    if (!recipe.value) {
+    if (!recipe.value || !paintsStore.hasInventory) {
       return [];
     }
     const ownedIds = new Set(
@@ -162,25 +169,64 @@ export function useMiniatureSchemes(input: {
     },
   ]);
 
-  async function loadSchemes(miniatureId: string): Promise<void> {
-    schemes.value = sortSchemesForChoice(await schemeStore.schemesFor(miniatureId));
-    activeSchemeId.value = schemes.value[0]?.id ?? '';
-    schemeName.value = schemes.value[0]?.name ?? '';
-    schemeSummary.value = schemes.value[0]?.summary ?? '';
-    await loadActiveRecipe();
+  function resetSchemes(): void {
+    schemeEpoch++;
+    recipeEpoch++;
+    schemes.value = [];
+    activeSchemeId.value = '';
+    recipe.value = null;
+    schemePreviewUrl.value = null;
+    shownPreviewScheme = '';
+    schemesLoading.value = false;
+    recipeLoading.value = false;
   }
 
-  async function loadActiveRecipe(): Promise<void> {
+  async function loadSchemes(miniatureId: string): Promise<void> {
+    const epoch = ++schemeEpoch;
+    const valid = () => epoch === schemeEpoch && input.item.value?.id === miniatureId;
+    const cached = schemeStore.peekSchemes(miniatureId);
+    if (cached) {
+      schemes.value = sortSchemesForChoice(cached);
+      if (!schemes.value.some((entry) => entry.id === activeSchemeId.value)) activeSchemeId.value = schemes.value[0]?.id ?? '';
+      if (activeScheme.value?.recipeId) {
+        recipe.value = schemeStore.peekRecipe(activeScheme.value.recipeId);
+        recipeLoading.value = !recipe.value;
+      }
+    }
+    schemesLoading.value = !cached;
+    try {
+      const rows = await schemeStore.schemesFor(miniatureId);
+      if (!valid()) return;
+      schemes.value = sortSchemesForChoice(rows);
+      if (!schemes.value.some((entry) => entry.id === activeSchemeId.value)) activeSchemeId.value = schemes.value[0]?.id ?? '';
+      schemesLoading.value = false;
+      await loadActiveRecipe();
+    } finally { if (valid()) schemesLoading.value = false; }
+  }
+
+  async function loadActiveRecipe(force = false): Promise<void> {
     const current = activeScheme.value;
-    recipe.value = current?.recipeId ? await schemeStore.loadRecipe(current.recipeId) : null;
+    const epoch = ++recipeEpoch;
+    const valid = () => epoch === recipeEpoch && activeScheme.value?.id === current?.id;
+    const cached = current?.recipeId ? schemeStore.peekRecipe(current.recipeId) : null;
+    if (recipe.value?.id !== current?.recipeId) recipe.value = cached;
+    if (current?.id !== shownPreviewScheme) schemePreviewUrl.value = null;
     schemeName.value = current?.name ?? '';
     schemeSummary.value = current?.summary ?? '';
-    schemePreviewUrl.value = current?.previewPath
-      ? await createPrivateSignedUrl(current.previewPath)
-      : null;
-    applyInventoryColors();
+    recipeLoading.value = Boolean(current?.recipeId && !recipe.value);
+    const preview = current?.previewPath
+      ? createPrivateSignedUrl(current.previewPath).then((url) => {
+        if (valid()) { schemePreviewUrl.value = url; shownPreviewScheme = current.id; }
+      }).catch(() => undefined)
+      : Promise.resolve();
+    try {
+      const result = current?.recipeId ? await schemeStore.loadRecipe(current.recipeId, force) : null;
+      if (valid()) { recipe.value = result; applyInventoryColors(); }
+    } finally { if (valid()) recipeLoading.value = false; }
+    void preview;
   }
 
+  let shownPreviewScheme = '';
   watch(input.colorSources, applyInventoryColors);
 
   function applyInventoryColors(): void {
@@ -230,7 +276,7 @@ export function useMiniatureSchemes(input: {
         difficulty: '',
       });
       await schemeStore.ensureRecipe(created);
-      schemes.value = sortSchemesForChoice(await schemeStore.schemesFor(input.item.value.id));
+      schemes.value = sortSchemesForChoice(await schemeStore.schemesFor(input.item.value.id, true));
       activeSchemeId.value = created.id;
       await loadActiveRecipe();
       openSchemeEdit(t('scheme.create'));
@@ -284,7 +330,7 @@ export function useMiniatureSchemes(input: {
     input.busy.value = true;
     try {
       await action();
-      await loadActiveRecipe();
+      await loadActiveRecipe(true);
       input.message.value = null;
     } catch (error) {
       input.message.value = error instanceof Error ? error.message : t('scheme.loadError');
@@ -341,7 +387,7 @@ export function useMiniatureSchemes(input: {
         label: paint.label,
         parts,
       });
-      await loadActiveRecipe();
+      await loadActiveRecipe(true);
       const step = recipe.value?.zones.flatMap((zone) => zone.steps).find((entry) => entry.id === stepId);
       if (step && step.paints.length > 1) {
         for (const entry of step.paints) {
@@ -444,7 +490,7 @@ export function useMiniatureSchemes(input: {
         prompt: '',
         scheme: option,
       });
-      schemes.value = sortSchemesForChoice(await schemeStore.schemesFor(input.item.value.id));
+      schemes.value = sortSchemesForChoice(await schemeStore.schemesFor(input.item.value.id, true));
       activeSchemeId.value = saved.schemeId ?? schemes.value[0]?.id ?? '';
       await loadActiveRecipe();
       closeChoice();
@@ -510,7 +556,7 @@ export function useMiniatureSchemes(input: {
     input.message.value = null;
     try {
       await schemeStore.removeScheme(activeScheme.value.id);
-      schemes.value = sortSchemesForChoice(await schemeStore.schemesFor(input.item.value.id));
+      schemes.value = sortSchemesForChoice(await schemeStore.schemesFor(input.item.value.id, true));
       activeSchemeId.value = schemes.value[0]?.id ?? '';
       schemeEditOpen.value = false;
       await loadActiveRecipe();
@@ -526,6 +572,9 @@ export function useMiniatureSchemes(input: {
     activeScheme,
     recipe,
     schemePreviewUrl,
+    schemesLoading,
+    recipeLoading,
+    resetSchemes,
     schemeEditOpen,
     schemeEditTitle,
     schemeName,

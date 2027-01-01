@@ -14,13 +14,15 @@ import {
   type PaintStatus,
   type UserPaint,
 } from '@/domain/paint';
-import { cacheScope, CATALOG_TTL, USER_TTL } from '@/services/dataCache';
+import { cacheScope, fetchCached, readSnapshot, replaceSnapshot, CATALOG_TTL, USER_TTL } from '@/services/dataCache';
 import {
   addCatalogPaint,
   createManualPaint,
   deleteUserPaint,
   getUserPaint,
   listCatalogPaints,
+  listPaintFacets,
+  type PaintFacet,
   listUserPaints,
   updateUserPaint,
 } from '@/services/paintService';
@@ -28,6 +30,7 @@ import {
 export const usePaintsStore = defineStore('paints', () => {
   const configured = computed(() => isSupabaseConfigured());
   const resource = useCachedResource('paints', () => [] as UserPaint[], USER_TTL, listUserPaints);
+  const facetsResource = useCachedResource('paint-facets', () => [] as PaintFacet[], CATALOG_TTL, listPaintFacets);
   const catalogResource = useCachedResource('paint-catalog', () => [] as CatalogPaint[], CATALOG_TTL, listCatalogPaints);
   const { data: paints, loading, error: errorMessage } = resource;
   const { data: catalog, loading: catalogLoading, error: catalogError } = catalogResource;
@@ -40,14 +43,24 @@ export const usePaintsStore = defineStore('paints', () => {
 
   const refresh = () => resource.refresh();
   const refreshCatalog = () => catalogResource.refresh();
+  function peekPaint(id: string): UserPaint | null {
+    const list = paints.value.find((row) => row.id === id);
+    const snapshot = readSnapshot<UserPaint | null>('paint-detail:' + id);
+    const detail = snapshot?.value;
+    if (snapshot && detail === null && Date.now() - snapshot.at < USER_TTL) return null;
+    if (detail && (!list || detail.updatedAt > list.updatedAt)) return detail;
+    return list ?? null;
+  }
+
   async function loadPaint(id: string): Promise<UserPaint | null> {
-    const cached = paints.value.find((paint) => paint.id === id);
-    if (cached && resource.fresh()) return cached;
-    try { return await getUserPaint(id); }
-    catch (error) { if (cached) return cached; throw error; }
+    const cached = peekPaint(id);
+    if (cached && resource.fresh() && paints.value.some((row) => row.id === id)) return cached;
+    try { return await fetchCached('paint-detail:' + id, USER_TTL, () => getUserPaint(id)); }
+    catch (error) { if (cached && cacheScope.value === cached.userId) return cached; throw error; }
   }
   function upsert(paint: UserPaint): void {
     if (paint.userId !== cacheScope.value) return;
+    replaceSnapshot('paint-detail:' + paint.id, paint);
     resource.update((rows) => [paint, ...rows.filter((row) => row.id !== paint.id)]);
   }
 
@@ -89,7 +102,10 @@ export const usePaintsStore = defineStore('paints', () => {
   async function removePaint(id: string): Promise<void> {
     const owner = cacheScope.value;
     await deleteUserPaint(id);
-    if (owner === cacheScope.value) resource.update((rows) => rows.filter((row) => row.id !== id));
+    if (owner === cacheScope.value) {
+      replaceSnapshot('paint-detail:' + id, null);
+      resource.update((rows) => rows.filter((row) => row.id !== id));
+    }
   }
 
   function setFilters(next: Partial<PaintFilters>): void {
@@ -105,8 +121,13 @@ export const usePaintsStore = defineStore('paints', () => {
     loading,
     errorMessage,
     paints,
+    hasInventory: resource.initialized,
     catalog,
     catalogLoading,
+    facets: facetsResource.data,
+    facetsLoading: facetsResource.loading,
+    facetsError: facetsResource.error,
+    refreshFacets: facetsResource.refresh,
     catalogError,
     refreshCatalog,
     filters,
@@ -114,6 +135,7 @@ export const usePaintsStore = defineStore('paints', () => {
     visiblePaints,
     refresh,
     loadPaint,
+    peekPaint,
     addManual,
     addFromCatalog,
     savePaint,

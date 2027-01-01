@@ -67,7 +67,7 @@
         @toggle="toggleGroup(group.status)"
       >
         <ItemCard
-          v-for="paint in group.paints"
+          v-for="paint in group.paints.slice(0, groupLimits[group.status] || 40)"
           :key="paint.id"
           :title="paintDisplayName(paint)"
           :subtitle="subtitleFor(paint)"
@@ -75,6 +75,7 @@
           :swatch="paintHex(paint) || 'var(--ml-search)'"
           trailing="chevron"
         />
+        <LoadMore v-if="group.paints.length > (groupLimits[group.status] || 40)" :label="t('paints.showMore')" @click="groupLimits[group.status] = (groupLimits[group.status] || 40) + 40" />
       </StatusGroup>
       </LoadFade>
     </template>
@@ -117,7 +118,7 @@ import {
   colorPaletteOutline,
   layersOutline,
 } from 'ionicons/icons';
-import { computed, reactive, ref } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
@@ -130,6 +131,7 @@ import FilterSheetModal from '@/components/FilterSheetModal.vue';
 import ItemCard from '@/components/ItemCard.vue';
 import LoadFade from '@/components/LoadFade.vue';
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue';
+import LoadMore from '@/components/LoadMore.vue';
 import SearchFilterBar from '@/components/SearchFilterBar.vue';
 import StatusGroup from '@/components/StatusGroup.vue';
 import {
@@ -154,6 +156,8 @@ const filtersOpen = ref(false);
 const addOpen = ref(false);
 const collapsed = reactive<Partial<Record<PaintStatus, boolean>>>({});
 
+const groupLimits = ref<Record<string, number>>({});
+watch(() => JSON.stringify(paintsStore.filters), () => { groupLimits.value = {}; });
 const groups = computed(() => groupUserPaintsByStatus(paintsStore.visiblePaints));
 const showSkeleton = computed(
   () => paintsStore.loading && paintsStore.paints.length === 0,

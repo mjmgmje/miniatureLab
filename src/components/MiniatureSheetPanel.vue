@@ -1,7 +1,9 @@
 <template>
   <section class="ml-stack">
+    <p v-if="error" class="ml-note">{{ error }}</p>
+    <p v-if="pending" class="ml-note">{{ t('common.loading') }}</p>
     <EmptyState
-      v-if="!hasContent"
+      v-if="!hasContent && !pending && !error"
       :show-chip="false"
       :title="t('item.noRulesheetTitle')"
       :body="t('item.noRulesheet')"
@@ -90,6 +92,8 @@ import {
 
 const props = defineProps<{
   sheet: CatalogSheet | null;
+  pending?: boolean;
+  error?: string | null;
   customRulesheetUrl?: string | null;
   customRulesheetIsImage?: boolean;
 }>();

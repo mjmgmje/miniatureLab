@@ -17,6 +17,7 @@ export default {
     save: 'Guardar',
     cancel: 'Cancelar',
     delete: 'Eliminar',
+    retry: 'Reintentar',
     loading: 'Cargando…',
     none: 'Ninguno',
     all: 'Todos',

@@ -22,7 +22,7 @@
         @open-filters="filtersOpen = true"
       />
 
-      <p v-if="paintsStore.catalogError || paintsStore.errorMessage" class="ml-note">{{ paintsStore.catalogError || paintsStore.errorMessage }}</p>
+      <p v-if="paintsStore.facetsError || paintsStore.errorMessage" class="ml-note">{{ paintsStore.facetsError || paintsStore.errorMessage }}</p>
 
       <LoadFade :pending="showSkeleton">
         <template #pending>
@@ -30,7 +30,7 @@
         </template>
 
       <EmptyState
-        v-if="paintsStore.catalog.length === 0"
+        v-if="!paintsStore.facetsLoading && paintsStore.facets.length === 0 && !paintsStore.facetsError && needsCatalogFilter"
         :title="t('paints.emptyTitle')"
         :body="t('paints.emptyBody')"
       >
@@ -47,7 +47,7 @@
       />
 
       <EmptyState
-        v-else-if="visibleCatalog.length === 0"
+        v-else-if="shownCatalog.length === 0 && !pageLoading && !errorMessage"
         :show-chip="false"
         :title="t('paints.emptyFilteredTitle')"
         :body="t('paints.catalogEmptyFilteredBody')"
@@ -69,7 +69,7 @@
         />
 
         <LoadMore
-          v-if="hasMore"
+          v-if="hasMore && !pageLoading"
           :label="t('paints.showMore')"
           @click="showMore"
         />
@@ -104,7 +104,7 @@
 
 <script setup lang="ts">
 import { onIonViewWillEnter } from '@ionic/vue';
-import { computed, ref } from 'vue';
+import { computed, ref, watch, onUnmounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import AppPage from '@/components/AppPage.vue';
@@ -116,11 +116,9 @@ import LoadFade from '@/components/LoadFade.vue';
 import LoadMore from '@/components/LoadMore.vue';
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue';
 import SearchFilterBar from '@/components/SearchFilterBar.vue';
-import { usePagedList } from '@/composables/usePagedList';
+import { cacheScope, CATALOG_TTL, fetchCached, readSnapshot } from '@/services/dataCache';
+import { listPaintPage, type PaintPage } from '@/services/paintService';
 import {
-  catalogBrandNames,
-  catalogRangeNames,
-  filterCatalogPaints,
   isPaintHex,
   type CatalogPaint,
 } from '@/domain/paint';
@@ -132,10 +130,10 @@ const busyId = ref<string | null>(null);
 const errorMessage = ref<string | null>(null);
 const filtersOpen = ref(false);
 
-const brands = computed(() => catalogBrandNames(paintsStore.catalog));
-const ranges = computed(() =>
-  catalogRangeNames(paintsStore.catalog, paintsStore.catalogFilters.brand),
-);
+const brands = computed(() => [...new Set(paintsStore.facets.map((row) => row.brandName))]);
+const ranges = computed(() => [...new Set(paintsStore.facets
+  .filter((row) => paintsStore.catalogFilters.brand === 'all' || row.brandName === paintsStore.catalogFilters.brand)
+  .flatMap((row) => row.rangeName ? [row.rangeName] : []))].sort());
 const brandFilterOptions = computed<FilterSelectOption[]>(() => [
   { value: 'all', label: t('common.all') },
   ...brands.value.map((brand) => ({ value: brand, label: brand })),
@@ -144,43 +142,65 @@ const rangeFilterOptions = computed<FilterSelectOption[]>(() => [
   { value: 'all', label: t('common.all') },
   ...ranges.value.map((range) => ({ value: range, label: range })),
 ]);
-const visibleCatalog = computed(() =>
-  filterCatalogPaints(paintsStore.catalog, paintsStore.catalogFilters),
-);
-const catalogFilterKey = computed(() => [
-  paintsStore.catalogFilters.query,
-  paintsStore.catalogFilters.brand,
-  paintsStore.catalogFilters.range,
-]);
-const { shown: shownCatalog, hasMore, showMore } = usePagedList(visibleCatalog, catalogFilterKey);
-const needsCatalogFilter = computed(
-  () =>
-    paintsStore.catalog.length > 0
-    && !paintsStore.catalogFilters.query.trim()
-    && paintsStore.catalogFilters.brand === 'all',
-);
-const catalogFiltersActive = computed(
-  () =>
-    paintsStore.catalogFilters.brand !== 'all' || paintsStore.catalogFilters.range !== 'all',
-);
-const ownedPaintIds = computed(
-  () => new Set(paintsStore.paints.map((paint) => paint.paintId).filter(Boolean)),
-);
-const showSkeleton = computed(
-  () => paintsStore.catalogLoading && paintsStore.catalog.length === 0,
-);
+const shownCatalog = ref<CatalogPaint[]>([]);
+const hasMore = ref(false);
+const pageLoading = ref(false);
+const needsCatalogFilter = computed(() => !paintsStore.catalogFilters.query.trim()
+  && paintsStore.catalogFilters.brand === 'all' && paintsStore.catalogFilters.range === 'all');
+const catalogFiltersActive = computed(() => paintsStore.catalogFilters.brand !== 'all' || paintsStore.catalogFilters.range !== 'all');
+const ownedPaintIds = computed(() => new Set(paintsStore.paints.map((paint) => paint.paintId).filter(Boolean)));
+const showSkeleton = computed(() => pageLoading.value && !shownCatalog.value.length && !needsCatalogFilter.value);
 const countLabel = computed(() => {
-  if (showSkeleton.value) {
-    return '';
-  }
-  const count = paintsStore.catalog.length;
+  if (paintsStore.catalogFilters.query.trim() || paintsStore.facetsLoading) return '';
+  const count = paintsStore.facets.filter((row) =>
+    (paintsStore.catalogFilters.brand === 'all' || row.brandName === paintsStore.catalogFilters.brand)
+    && (paintsStore.catalogFilters.range === 'all' || row.rangeName === paintsStore.catalogFilters.range))
+    .reduce((sum, row) => sum + row.count, 0);
   return count === 1 ? t('paints.countOne') : t('paints.countMany', { count });
 });
-
+let epoch = 0;
+let timer: ReturnType<typeof setTimeout> | undefined;
+const filters = () => ({ ...paintsStore.catalogFilters, query: paintsStore.catalogFilters.query.trim() });
+async function loadPage(offset: number): Promise<void> {
+  if (!cacheScope.value || needsCatalogFilter.value) return;
+  const version = epoch;
+  const input = filters();
+  const key = 'paint-page:' + JSON.stringify(input) + ':' + offset;
+  pageLoading.value = true;
+  errorMessage.value = null;
+  const apply = (page: PaintPage) => {
+    shownCatalog.value = [...shownCatalog.value.slice(0, offset), ...page.entries];
+    hasMore.value = page.hasMore;
+  };
+  try {
+    const saved = readSnapshot<PaintPage>(key);
+    if (saved) apply(saved.value);
+    const page = await fetchCached(key, CATALOG_TTL, () => listPaintPage(input, offset));
+    if (version === epoch) apply(page);
+  } catch (error) {
+    if (version === epoch) errorMessage.value = String(error instanceof Error ? error.message : error);
+  } finally { if (version === epoch) pageLoading.value = false; }
+}
+function reset(): void {
+  epoch++;
+  if (timer) clearTimeout(timer);
+  shownCatalog.value = [];
+  hasMore.value = false;
+  errorMessage.value = null;
+  pageLoading.value = !needsCatalogFilter.value && Boolean(cacheScope.value);
+  if (pageLoading.value) timer = setTimeout(() => void loadPage(0), 250);
+}
+watch(() => JSON.stringify(filters()), reset);
+watch(cacheScope, reset, { flush: 'sync' });
+onUnmounted(() => { epoch++; if (timer) clearTimeout(timer); });
 onIonViewWillEnter(() => {
-  void paintsStore.refreshCatalog();
+  void paintsStore.refreshFacets();
   void paintsStore.refresh();
+  if (!shownCatalog.value.length && !pageLoading.value) void loadPage(0);
 });
+function showMore(): void {
+  if (!pageLoading.value && hasMore.value) void loadPage(shownCatalog.value.length);
+}
 
 function catalogHex(entry: CatalogPaint): string | null {
   const hex = entry.hexApprox?.trim() ?? '';

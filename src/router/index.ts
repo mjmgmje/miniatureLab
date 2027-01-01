@@ -145,7 +145,9 @@ const router = createRouter({
   routes,
 });
 
+let navigationEpoch = 0;
 router.beforeEach(async (to) => {
+  const epoch = ++navigationEpoch;
   if (!isSupabaseConfigured()) {
     return true;
   }
@@ -167,6 +169,14 @@ router.beforeEach(async (to) => {
     return '/login';
   }
 
+  if (authStore.isAuthenticated && to.path.startsWith('/tabs/')) {
+    // Start the authorized destination request while its lazy route chunk loads.
+    const name = to.name;
+    const id = String(to.params.id ?? '');
+    void import('@/services/routePrefetch').then(({ prefetchRoute }) => {
+      if (epoch === navigationEpoch) prefetchRoute(name, id);
+    }).catch(() => undefined);
+  }
   return true;
 });
 

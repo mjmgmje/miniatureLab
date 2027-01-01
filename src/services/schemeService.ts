@@ -31,30 +31,19 @@ interface SchemeRow {
   created_at: string;
   updated_at: string;
   user_miniatures: NestedMiniature | NestedMiniature[] | null;
+  painting_recipes: { id: string }[] | null;
 }
 
-interface RecipeRow {
+interface StepPaintRow {
   id: string;
-  user_miniature_id: string;
-  scheme_id: string | null;
-  current_version_id: string | null;
+  paint_id: string | null;
+  manual_paint_label: string | null;
+  parts: number | null;
+  role: string | null;
+  paints: { name: string; hex_approx: string | null } | { name: string; hex_approx: string | null }[] | null;
 }
-
-interface VersionRow {
-  id: string;
-  version_number: number;
-  notes: string | null;
-}
-
-interface ZoneRow {
-  id: string;
-  name: string;
-  sort_order: number;
-}
-
 interface StepRow {
   id: string;
-  recipe_zone_id: string;
   name: string;
   technique: string | null;
   dilution: string | null;
@@ -63,21 +52,27 @@ interface StepRow {
   target_areas: string | null;
   approx_color: string | null;
   sort_order: number;
+  recipe_step_paints: StepPaintRow[];
+  user_step_progress: { recipe_version_id: string; is_done: boolean }[];
 }
-
-interface StepPaintRow {
+interface ZoneRow {
   id: string;
-  recipe_step_id: string;
-  paint_id: string | null;
-  manual_paint_label: string | null;
-  parts: number | null;
-  role: string | null;
-  paints: { name: string; hex_approx: string | null } | { name: string; hex_approx: string | null }[] | null;
+  name: string;
+  sort_order: number;
+  recipe_steps: StepRow[];
 }
-
-interface ProgressRow {
-  recipe_step_id: string;
-  is_done: boolean;
+interface VersionRow {
+  id: string;
+  version_number: number;
+  notes: string | null;
+  recipe_zones: ZoneRow[];
+}
+interface RecipeRow {
+  id: string;
+  user_miniature_id: string;
+  scheme_id: string | null;
+  current_version_id: string | null;
+  current_version: VersionRow | VersionRow[] | null;
 }
 
 function miniatureName(row: SchemeRow): string {
@@ -107,29 +102,9 @@ function mapScheme(row: SchemeRow, recipeId: string | null): PaintingScheme {
 const SCHEME_SELECT = `
   id, user_id, user_miniature_id, kind, name, description, style, difficulty, summary,
   preview_path, created_at, updated_at,
-  user_miniatures ( custom_name, snapshot_name )
+  user_miniatures ( custom_name, snapshot_name ),
+  painting_recipes!painting_recipes_scheme_id_fkey ( id )
 `;
-
-/** Maps scheme ids to their recipe ids. Pass schemeIds to avoid loading every recipe. */
-async function recipeIdsByScheme(schemeIds?: string[]): Promise<Map<string, string>> {
-  const supabase = requireClient();
-  let query = supabase
-    .from('painting_recipes')
-    .select('id, scheme_id')
-    .not('scheme_id', 'is', null);
-  if (schemeIds?.length) {
-    query = query.in('scheme_id', schemeIds);
-  }
-  const { data, error } = await query;
-  throwIfError(error);
-  const map = new Map<string, string>();
-  for (const row of data ?? []) {
-    if (row.scheme_id) {
-      map.set(row.scheme_id, row.id);
-    }
-  }
-  return map;
-}
 
 export async function listSchemes(): Promise<PaintingScheme[]> {
   const supabase = requireClient();
@@ -139,8 +114,7 @@ export async function listSchemes(): Promise<PaintingScheme[]> {
     .order('updated_at', { ascending: false });
   throwIfError(error);
   const rows = (data ?? []) as SchemeRow[];
-  const scopedRecipes = await recipeIdsByScheme(rows.map((row) => row.id));
-  return rows.map((row) => mapScheme(row, scopedRecipes.get(row.id) ?? null));
+  return rows.map((row) => mapScheme(row, firstRelation(row.painting_recipes)?.id ?? null));
 }
 
 export async function listSchemesForMiniature(userMiniatureId: string): Promise<PaintingScheme[]> {
@@ -152,8 +126,7 @@ export async function listSchemesForMiniature(userMiniatureId: string): Promise<
     .order('updated_at', { ascending: false });
   throwIfError(error);
   const rows = (data ?? []) as SchemeRow[];
-  const recipes = await recipeIdsByScheme(rows.map((row) => row.id));
-  return rows.map((row) => mapScheme(row, recipes.get(row.id) ?? null));
+  return rows.map((row) => mapScheme(row, firstRelation(row.painting_recipes)?.id ?? null));
 }
 
 export async function getScheme(id: string): Promise<PaintingScheme | null> {
@@ -167,8 +140,8 @@ export async function getScheme(id: string): Promise<PaintingScheme | null> {
   if (!data) {
     return null;
   }
-  const recipes = await recipeIdsByScheme([id]);
-  return mapScheme(data as SchemeRow, recipes.get(id) ?? null);
+  const row = data as SchemeRow;
+  return mapScheme(row, firstRelation(row.painting_recipes)?.id ?? null);
 }
 
 export async function createScheme(input: {
@@ -240,8 +213,8 @@ export async function updateScheme(
   if (error || !data) {
     throw new Error(error?.message ?? 'No se pudo actualizar el esquema.');
   }
-  const recipes = await recipeIdsByScheme([id]);
-  return mapScheme(data as SchemeRow, recipes.get(id) ?? null);
+  const row = data as SchemeRow;
+  return mapScheme(row, firstRelation(row.painting_recipes)?.id ?? null);
 }
 
 export async function deleteScheme(id: string): Promise<void> {
@@ -300,130 +273,49 @@ export async function createRecipeForScheme(scheme: PaintingScheme): Promise<str
   return recipe.id;
 }
 
-/**
- * Loads the current recipe version and assembles zones, layers, paints, and step progress.
- * Progress is stored separately in user_step_progress and joined here.
- */
+/** Fetch the current version and its nested relations in a single RLS-protected read. */
 export async function getRecipe(id: string): Promise<PaintingRecipe | null> {
-  const supabase = requireClient();
-  const { data, error } = await supabase
-    .from('painting_recipes')
-    .select('id, user_miniature_id, scheme_id, current_version_id')
-    .eq('id', id)
-    .maybeSingle();
-  throwIfError(error);
-  if (!data) {
-    return null;
-  }
-  const recipe = data as RecipeRow;
-  if (!recipe.current_version_id) {
-    return null;
-  }
-
-  const { data: version, error: versionError } = await supabase
-    .from('recipe_versions')
-    .select('id, version_number, notes')
-    .eq('id', recipe.current_version_id)
-    .maybeSingle();
-  throwIfError(versionError);
-  if (!version) {
-    return null;
-  }
-
-  const { data: zones, error: zoneError } = await supabase
-    .from('recipe_zones')
-    .select('id, name, sort_order')
-    .eq('recipe_version_id', recipe.current_version_id)
-    .order('sort_order', { ascending: true });
-  throwIfError(zoneError);
-
-  const zoneRows = (zones ?? []) as ZoneRow[];
-  const zoneIds = zoneRows.map((zone) => zone.id);
-  let steps: StepRow[] = [];
-  if (zoneIds.length > 0) {
-    const { data: stepRows, error: stepError } = await supabase
-      .from('recipe_steps')
-      .select(
-        'id, recipe_zone_id, name, technique, dilution, layer_count, instructions, target_areas, approx_color, sort_order',
+  const { data, error } = await requireClient().from('painting_recipes')
+    .select(`
+      id, user_miniature_id, scheme_id, current_version_id,
+      current_version:recipe_versions!painting_recipes_current_version_fk (
+        id, version_number, notes,
+        recipe_zones (
+          id, name, sort_order,
+          recipe_steps (
+            id, name, technique, dilution, layer_count, instructions, target_areas, approx_color, sort_order,
+            recipe_step_paints ( id, paint_id, manual_paint_label, parts, role, paints ( name, hex_approx ) ),
+            user_step_progress ( recipe_version_id, is_done )
+          )
+        )
       )
-      .in('recipe_zone_id', zoneIds)
-      .order('sort_order', { ascending: true });
-    throwIfError(stepError);
-    steps = (stepRows ?? []) as StepRow[];
-  }
-
-  const stepIds = steps.map((step) => step.id);
-  let paints: StepPaintRow[] = [];
-  let progress: ProgressRow[] = [];
-  if (stepIds.length > 0) {
-    const [{ data: paintRows, error: paintError }, { data: progressRows, error: progressError }] =
-      await Promise.all([
-        supabase
-          .from('recipe_step_paints')
-          .select('id, recipe_step_id, paint_id, manual_paint_label, parts, role, paints ( name, hex_approx )')
-          .in('recipe_step_id', stepIds),
-        supabase
-          .from('user_step_progress')
-          .select('recipe_step_id, is_done')
-          .eq('recipe_version_id', recipe.current_version_id)
-          .in('recipe_step_id', stepIds),
-      ]);
-    throwIfError(paintError);
-    throwIfError(progressError);
-    paints = (paintRows ?? []) as StepPaintRow[];
-    progress = (progressRows ?? []) as ProgressRow[];
-  }
-
-  const done = new Set(progress.filter((row) => row.is_done).map((row) => row.recipe_step_id));
-  const paintsByStep = new Map<string, RecipeStepPaint[]>();
-  for (const row of paints) {
-    const catalog = firstRelation(row.paints);
-    const entry: RecipeStepPaint = {
-      id: row.id,
-      paintId: row.paint_id,
-      label: row.manual_paint_label?.trim() || catalog?.name || '',
-      hex: catalog?.hex_approx ?? null,
-      parts: row.parts,
-      role: row.role,
-    };
-    const list = paintsByStep.get(row.recipe_step_id) ?? [];
-    list.push(entry);
-    paintsByStep.set(row.recipe_step_id, list);
-  }
-
-  const mappedZones: RecipeZone[] = zoneRows.map((zone) => ({
-    id: zone.id,
-    name: zone.name,
-    sortOrder: zone.sort_order,
-    steps: steps
-      .filter((step) => step.recipe_zone_id === zone.id)
-      .map(
-        (step): RecipeStep => ({
-          id: step.id,
-          zoneId: step.recipe_zone_id,
-          name: step.name,
-          technique: step.technique,
-          dilution: step.dilution,
-          layerCount: step.layer_count,
-          instructions: step.instructions,
-          targetAreas: step.target_areas,
-          approxColor: step.approx_color,
-          sortOrder: step.sort_order,
-          done: done.has(step.id),
-          paints: paintsByStep.get(step.id) ?? [],
-        }),
-      ),
+    `)
+    .eq('id', id).maybeSingle();
+  throwIfError(error);
+  if (!data) return null;
+  const recipe = data as unknown as RecipeRow;
+  const version = firstRelation(recipe.current_version);
+  if (!version || version.id !== recipe.current_version_id) return null;
+  const ordered = <T extends { sort_order: number; id: string }>(rows: T[]) =>
+    [...rows].sort((a, b) => a.sort_order - b.sort_order || a.id.localeCompare(b.id));
+  const zones: RecipeZone[] = ordered(version.recipe_zones ?? []).map((zone) => ({
+    id: zone.id, name: zone.name, sortOrder: zone.sort_order,
+    steps: ordered(zone.recipe_steps ?? []).map((step): RecipeStep => ({
+      id: step.id, zoneId: zone.id, name: step.name, technique: step.technique,
+      dilution: step.dilution, layerCount: step.layer_count, instructions: step.instructions,
+      targetAreas: step.target_areas, approxColor: step.approx_color, sortOrder: step.sort_order,
+      done: (step.user_step_progress ?? []).some((progress) =>
+        progress.recipe_version_id === version.id && progress.is_done),
+      paints: (step.recipe_step_paints ?? []).map((paint): RecipeStepPaint => {
+        const catalog = firstRelation(paint.paints);
+        return { id: paint.id, paintId: paint.paint_id, label: paint.manual_paint_label?.trim() || catalog?.name || '',
+          hex: catalog?.hex_approx ?? null, parts: paint.parts, role: paint.role };
+      }),
+    })),
   }));
-
-  const versionRow = version as VersionRow;
   return {
-    id: recipe.id,
-    userMiniatureId: recipe.user_miniature_id,
-    schemeId: recipe.scheme_id,
-    versionId: versionRow.id,
-    versionNumber: versionRow.version_number,
-    notes: versionRow.notes,
-    zones: mappedZones,
+    id: recipe.id, userMiniatureId: recipe.user_miniature_id, schemeId: recipe.scheme_id,
+    versionId: version.id, versionNumber: version.version_number, notes: version.notes, zones,
   };
 }
 

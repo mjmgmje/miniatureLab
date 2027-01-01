@@ -31,11 +31,11 @@
         v-for="project in projectsStore.projects"
         :key="project.id"
         :title="project.name"
-        :subtitle="t('projects.progressValue', { value: projectsStore.progressFor(project.id) })"
+        :subtitle="projectsStore.hasCollection ? t('projects.progressValue', { value: projectsStore.progressFor(project.id) }) : t('common.loading')"
         :to="`/tabs/collection/projects/${project.id}`"
         :image-src="projectsStore.coverUrls[project.id]"
         :fallback="t('projects.cover')"
-        :progress="projectsStore.progressFor(project.id)"
+        :progress="projectsStore.hasCollection ? projectsStore.progressFor(project.id) : undefined"
         size="project"
       />
       </LoadFade>

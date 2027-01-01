@@ -27,7 +27,7 @@ import {
   listCollection,
   updateCollectionItem,
 } from '@/services/collectionService';
-import { cacheScope, cacheGeneration, CATALOG_TTL, USER_TTL } from '@/services/dataCache';
+import { cacheScope, fetchCached, readSnapshot, replaceSnapshot, cacheGeneration, CATALOG_TTL, USER_TTL } from '@/services/dataCache';
 import { PRIVATE_BUCKET, signPaths } from '@/services/storageService';
 import { useAppStore } from '@/stores/app';
 
@@ -102,15 +102,25 @@ export const useCollectionStore = defineStore('collection', () => {
     } catch { if (epoch === cacheGeneration()) batch.forEach((item) => imageTimes.delete(item.id)); }
   }
 
+  function peekItem(id: string): CollectionItem | null {
+    const list = items.value.find((row) => row.id === id);
+    const snapshot = readSnapshot<CollectionItem | null>('collection-detail:' + id);
+    const detail = snapshot?.value;
+    if (snapshot && detail === null && Date.now() - snapshot.at < USER_TTL) return null;
+    if (detail && (!list || detail.updatedAt > list.updatedAt)) return detail;
+    return list ?? null;
+  }
+
   async function loadItem(id: string): Promise<CollectionItem | null> {
-    const cached = items.value.find((item) => item.id === id);
-    if (cached && resource.fresh()) return cached;
-    try { return await getCollectionItem(id); }
-    catch (error) { if (cached) return cached; throw error; }
+    const cached = peekItem(id);
+    if (cached && resource.fresh() && items.value.some((row) => row.id === id)) return cached;
+    try { return await fetchCached('collection-detail:' + id, USER_TTL, () => getCollectionItem(id)); }
+    catch (error) { if (cached && cacheScope.value === cached.userId) return cached; throw error; }
   }
 
   function upsert(item: CollectionItem): void {
     if (item.userId !== cacheScope.value) return;
+    replaceSnapshot('collection-detail:' + item.id, item);
     const previous = items.value.find((row) => row.id === item.id);
     if (previous?.customImagePath !== item.customImagePath) {
       imageTimes.delete(item.id);
@@ -178,7 +188,10 @@ export const useCollectionStore = defineStore('collection', () => {
   async function removeItem(id: string): Promise<void> {
     const owner = cacheScope.value;
     await deleteCollectionItem(id);
-    if (owner === cacheScope.value) resource.update((rows) => rows.filter((row) => row.id !== id));
+    if (owner === cacheScope.value) {
+      replaceSnapshot('collection-detail:' + id, null);
+      resource.update((rows) => rows.filter((row) => row.id !== id));
+    }
   }
 
   function setFilters(next: Partial<CollectionFilters>): void {
@@ -202,10 +215,12 @@ export const useCollectionStore = defineStore('collection', () => {
     updateProjectReferences,
     filters,
     sort,
+    hasItems: resource.initialized,
     imageUrls,
     visibleItems,
     refresh,
     loadItem,
+    peekItem,
     addFromCatalog,
     addCustom,
     saveItem,

@@ -21,7 +21,8 @@
       :body="t('projects.emptyBody')"
     />
     <template v-else>
-      <section class="ml-surface ml-project-progress">
+      <p v-if="!projectsStore.hasCollection" class="ml-note">{{ t('common.loading') }}</p>
+      <section v-else class="ml-surface ml-project-progress">
         <p class="ml-note">
           {{ t('projects.progress') }}:
           {{ t('projects.progressValue', { value: progress }) }}
@@ -73,7 +74,7 @@
       <section class="ml-stack">
         <h2 class="ml-section-title">{{ t('projects.miniatures') }}</h2>
         <EmptyState
-          v-if="members.length === 0"
+          v-if="projectsStore.hasCollection && members.length === 0"
           :show-chip="false"
           :title="t('projects.noMiniatures')"
           :body="t('projects.noMiniaturesBody')"
@@ -103,13 +104,13 @@
           @update:model-value="addQuery = $event"
         />
         <EmptyState
-          v-if="availableMiniatures.length === 0"
+          v-if="projectsStore.hasCollection && availableMiniatures.length === 0"
           :show-chip="false"
           :title="t('projects.noneAvailable')"
           :body="t('projects.noneAvailableBody')"
         />
         <EmptyState
-          v-else-if="visibleAvailable.length === 0"
+          v-else-if="projectsStore.hasCollection && visibleAvailable.length === 0"
           :show-chip="false"
           :title="t('collection.emptyFilteredTitle')"
           :body="t('collection.emptyFilteredBody')"
@@ -255,28 +256,37 @@ onIonViewWillEnter(() => {
   void load();
 });
 
+function applyProject(row: ProjectRecord): void {
+  project.value = row;
+  name.value = row.name;
+  description.value = row.description ?? '';
+  gameId.value = row.gameId ?? '';
+  factionId.value = row.factionId ?? '';
+  loading.value = false;
+}
+let loadEpoch = 0;
+const formSnapshot = () => JSON.stringify([name.value, description.value, gameId.value, factionId.value]);
 async function load(): Promise<void> {
   const id = String(route.params.id ?? '');
-  if (project.value?.id !== id) {
-    loading.value = true;
-    project.value = null;
-  }
+  const version = ++loadEpoch;
+  const alive = () => version === loadEpoch && String(route.params.id ?? '') === id;
+  if (project.value?.id !== id) { project.value = null; coverUrl.value = null; }
+  const cached = projectsStore.peekProject(id);
+  if (cached) applyProject(cached);
+  coverUrl.value ||= projectsStore.coverUrls[id] ?? null;
+  loading.value = !project.value;
+  const initial = formSnapshot();
+  const previous = project.value;
+  void collectionStore.refresh();
   try {
-    void collectionStore.refresh();
-    project.value = await projectsStore.loadProject(id);
-    if (!project.value) {
-      return;
-    }
-    name.value = project.value.name;
-    description.value = project.value.description ?? '';
-    gameId.value = project.value.gameId ?? '';
-    factionId.value = project.value.factionId ?? '';
-    coverUrl.value = await resolveProjectCoverUrl(project.value);
+    const row = await projectsStore.loadProject(id);
+    if (!alive()) return;
+    if (!row) { project.value = null; return; }
+    if (!busy.value && previous === project.value && initial === formSnapshot()) applyProject(row);
+    void resolveProjectCoverUrl(row).then((url) => { if (alive() && !busy.value) coverUrl.value = url; }).catch(() => undefined);
   } catch (error) {
-    message.value = error instanceof Error ? error.message : t('projects.missing');
-  } finally {
-    loading.value = false;
-  }
+    if (alive()) message.value = error instanceof Error ? error.message : t('projects.missing');
+  } finally { if (alive()) loading.value = false; }
 }
 
 async function onSave(): Promise<void> {

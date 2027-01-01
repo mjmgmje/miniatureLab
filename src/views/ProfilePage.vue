@@ -141,7 +141,7 @@ const message = ref<string | null>(null);
 watch(
   () => authStore.profile?.displayName,
   (value) => {
-    displayName.value = value ?? '';
+    if (!nameOpen.value) displayName.value = value ?? '';
   },
 );
 

@@ -10,7 +10,7 @@
       :body="t('paints.supabaseMissing')"
     />
     <template v-else>
-      <p v-if="paintsStore.catalogError || paintsStore.errorMessage" class="ml-note">{{ paintsStore.catalogError || paintsStore.errorMessage }}</p>
+      <p v-if="paintsStore.facetsError || paintsStore.errorMessage" class="ml-note">{{ paintsStore.facetsError || paintsStore.errorMessage }}</p>
       <LoadFade :pending="showSkeleton">
         <template #pending>
           <LoadingSkeleton variant="list" :count="3" />
@@ -48,26 +48,19 @@ import AppPage from '@/components/AppPage.vue';
 import EmptyState from '@/components/EmptyState.vue';
 import LoadFade from '@/components/LoadFade.vue';
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue';
-import { catalogBrandNames } from '@/domain/paint';
 import { usePaintsStore } from '@/stores/paints';
 
 const { t } = useI18n();
 const router = useRouter();
 const paintsStore = usePaintsStore();
 
-const brands = computed(() =>
-  catalogBrandNames(paintsStore.catalog).map((name) => ({
-    name,
-    count: paintsStore.catalog.filter((paint) => paint.brandName === name).length,
-  })),
-);
-const showSkeleton = computed(
-  () => paintsStore.catalogLoading && paintsStore.catalog.length === 0,
-);
-
-onIonViewWillEnter(() => {
-  void paintsStore.refreshCatalog();
+const brands = computed(() => {
+  const counts = new Map<string, number>();
+  for (const row of paintsStore.facets) counts.set(row.brandName, (counts.get(row.brandName) ?? 0) + row.count);
+  return [...counts].map(([name, count]) => ({ name, count }));
 });
+const showSkeleton = computed(() => paintsStore.facetsLoading && paintsStore.facets.length === 0);
+onIonViewWillEnter(() => { void paintsStore.refreshFacets(); });
 
 function openBrand(brand: string): void {
   paintsStore.setCatalogFilters({ brand, range: 'all', query: '' });
