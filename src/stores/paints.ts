@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 
+import { useCachedResource } from '@/composables/useCachedResource';
 import { isSupabaseConfigured } from '@/config/publicEnv';
 import {
   DEFAULT_CATALOG_PAINT_FILTERS,
@@ -13,6 +14,7 @@ import {
   type PaintStatus,
   type UserPaint,
 } from '@/domain/paint';
+import { cacheScope, CATALOG_TTL, USER_TTL } from '@/services/dataCache';
 import {
   addCatalogPaint,
   createManualPaint,
@@ -25,10 +27,10 @@ import {
 
 export const usePaintsStore = defineStore('paints', () => {
   const configured = computed(() => isSupabaseConfigured());
-  const loading = ref(false);
-  const errorMessage = ref<string | null>(null);
-  const paints = ref<UserPaint[]>([]);
-  const catalog = ref<CatalogPaint[]>([]);
+  const resource = useCachedResource('paints', () => [] as UserPaint[], USER_TTL, listUserPaints);
+  const catalogResource = useCachedResource('paint-catalog', () => [] as CatalogPaint[], CATALOG_TTL, listCatalogPaints);
+  const { data: paints, loading, error: errorMessage } = resource;
+  const { data: catalog, loading: catalogLoading, error: catalogError } = catalogResource;
   const filters = ref<PaintFilters>({ ...DEFAULT_PAINT_FILTERS });
   const catalogFilters = ref<CatalogPaintFilters>({ ...DEFAULT_CATALOG_PAINT_FILTERS });
 
@@ -36,35 +38,17 @@ export const usePaintsStore = defineStore('paints', () => {
     sortUserPaints(filterUserPaints(paints.value, filters.value)),
   );
 
-  function setError(error: unknown): void {
-    errorMessage.value = error instanceof Error ? error.message : 'No se pudo cargar el inventario de pinturas.';
-  }
-
-  async function refresh(): Promise<void> {
-    errorMessage.value = null;
-    if (!configured.value) {
-      paints.value = [];
-      catalog.value = [];
-      return;
-    }
-
-    loading.value = true;
-    try {
-      const [nextPaints, nextCatalog] = await Promise.all([
-        listUserPaints(),
-        listCatalogPaints(),
-      ]);
-      paints.value = nextPaints;
-      catalog.value = nextCatalog;
-    } catch (error) {
-      setError(error);
-    } finally {
-      loading.value = false;
-    }
-  }
-
+  const refresh = () => resource.refresh();
+  const refreshCatalog = () => catalogResource.refresh();
   async function loadPaint(id: string): Promise<UserPaint | null> {
-    return getUserPaint(id);
+    const cached = paints.value.find((paint) => paint.id === id);
+    if (cached && resource.fresh()) return cached;
+    try { return await getUserPaint(id); }
+    catch (error) { if (cached) return cached; throw error; }
+  }
+  function upsert(paint: UserPaint): void {
+    if (paint.userId !== cacheScope.value) return;
+    resource.update((rows) => [paint, ...rows.filter((row) => row.id !== paint.id)]);
   }
 
   async function addManual(input: {
@@ -76,18 +60,13 @@ export const usePaintsStore = defineStore('paints', () => {
     notes: string;
   }): Promise<UserPaint> {
     const created = await createManualPaint(input);
-    await refresh();
+    upsert(created);
     return created;
   }
 
   async function addFromCatalog(paintId: string): Promise<UserPaint> {
     const created = await addCatalogPaint(paintId);
-    const index = paints.value.findIndex((paint) => paint.id === created.id);
-    if (index >= 0) {
-      paints.value.splice(index, 1, created);
-    } else {
-      paints.value = [...paints.value, created];
-    }
+    upsert(created);
     return created;
   }
 
@@ -103,13 +82,14 @@ export const usePaintsStore = defineStore('paints', () => {
     },
   ): Promise<UserPaint> {
     const updated = await updateUserPaint(id, patch);
-    await refresh();
+    upsert(updated);
     return updated;
   }
 
   async function removePaint(id: string): Promise<void> {
+    const owner = cacheScope.value;
     await deleteUserPaint(id);
-    await refresh();
+    if (owner === cacheScope.value) resource.update((rows) => rows.filter((row) => row.id !== id));
   }
 
   function setFilters(next: Partial<PaintFilters>): void {
@@ -126,6 +106,9 @@ export const usePaintsStore = defineStore('paints', () => {
     errorMessage,
     paints,
     catalog,
+    catalogLoading,
+    catalogError,
+    refreshCatalog,
     filters,
     catalogFilters,
     visiblePaints,

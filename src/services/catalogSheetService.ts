@@ -40,7 +40,7 @@ async function resolveRulesheetAsset(asset: CatalogAsset): Promise<string | null
   return asset.externalUrl?.trim() || null;
 }
 
-export async function getCatalogSheet(catalogMiniatureId: string): Promise<CatalogSheet | null> {
+export async function getCatalogSheet(catalogMiniatureId: string, knownAssets?: Promise<CatalogAsset[]>): Promise<CatalogSheet | null> {
   const supabase = requireClient();
   const [{ data: miniature, error: miniatureError }, { data: externalRows, error: externalError }, assets] =
     await Promise.all([
@@ -53,7 +53,7 @@ export async function getCatalogSheet(catalogMiniatureId: string): Promise<Catal
         .from('catalog_external_ids')
         .select('source_metadata, catalog_sources ( slug, name )')
         .eq('catalog_miniature_id', catalogMiniatureId),
-      listCatalogAssets(catalogMiniatureId),
+      knownAssets ?? listCatalogAssets(catalogMiniatureId),
     ]);
 
   throwIfError(miniatureError);

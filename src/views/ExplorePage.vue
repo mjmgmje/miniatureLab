@@ -1,30 +1,29 @@
 <template>
   <AppPage :title="t('explore.title')" :subtitle="countLabel">
-    <CatalogBrowse mode="explore" />
+    <CatalogBrowse ref="browse" @count="count = $event" mode="explore" />
   </AppPage>
 </template>
 
 <script setup lang="ts">
 import { onIonViewWillEnter } from '@ionic/vue';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import AppPage from '@/components/AppPage.vue';
 import CatalogBrowse from '@/components/CatalogBrowse.vue';
-import { useCollectionStore } from '@/stores/collection';
 
 const { t } = useI18n();
-const collectionStore = useCollectionStore();
+const browse = ref<InstanceType<typeof CatalogBrowse> | null>(null);
+const count = ref(0);
 const countLabel = computed(() => {
-  const count = collectionStore.catalog.length;
-  if (count === 0) {
+  const total = count.value;
+  if (total === 0) {
     return '';
   }
-  return count === 1 ? t('collection.countOne') : t('collection.countMany', { count });
+  return total === 1 ? t('collection.countOne') : t('collection.countMany', { count: total });
 });
 
 onIonViewWillEnter(() => {
-  void collectionStore.refresh();
-  void collectionStore.refreshCatalog();
+  browse.value?.refresh();
 });
 </script>

@@ -1,6 +1,7 @@
 <template>
   <component
     :is="rootTag"
+    ref="root"
     class="ml-surface ml-item-card"
     :class="cardClass"
     v-bind="rootBind"
@@ -19,6 +20,8 @@
         v-else-if="imageSrc"
         class="ml-thumb"
         :src="imageSrc"
+        loading="lazy"
+        decoding="async"
         :alt="imageAlt || title"
       >
       <div v-else class="ml-thumb ml-thumb-fallback">{{ fallback }}</div>
@@ -73,7 +76,7 @@ import {
   chevronForwardOutline,
   removeOutline,
 } from 'ionicons/icons';
-import { computed } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 
 export type ItemCardTrailing = 'none' | 'chevron' | 'add' | 'remove' | 'owned';
 export type ItemCardSize = 'default' | 'project' | 'dense';
@@ -108,9 +111,21 @@ const props = withDefaults(
   },
 );
 
-defineEmits<{
+const emit = defineEmits<{
   action: [];
+  visible: [];
 }>();
+const root = ref<HTMLElement | { $el: HTMLElement } | null>(null);
+let observer: IntersectionObserver | null = null;
+onMounted(() => {
+  const el = root.value instanceof HTMLElement ? root.value : root.value?.$el;
+  if (!el || typeof IntersectionObserver === 'undefined') { emit('visible'); return; }
+  observer = new IntersectionObserver((entries) => {
+    if (entries.some((entry) => entry.isIntersecting)) emit('visible');
+  }, { rootMargin: '250px' });
+  observer.observe(el);
+});
+onUnmounted(() => observer?.disconnect());
 
 const hasAction = computed(
   () => props.trailing === 'add' || props.trailing === 'remove' || props.trailing === 'owned',

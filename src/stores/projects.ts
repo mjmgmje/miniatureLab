@@ -1,31 +1,39 @@
 import { defineStore } from 'pinia';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 
+import { useCachedResource } from '@/composables/useCachedResource';
 import { isSupabaseConfigured } from '@/config/publicEnv';
 import { projectProgress, type CollectionItem } from '@/domain/collection';
 import type { ProjectRecord } from '@/domain/project';
-import { listCollection } from '@/services/collectionService';
+import { cacheScope, USER_TTL } from '@/services/dataCache';
 import {
-  assignMiniatureToProject,
   createProject,
   deleteProject,
   getProject,
   listProjects,
-  resolveProjectCoverUrl,
   setProjectCover,
   updateProject,
 } from '@/services/projectService';
+import { PRIVATE_BUCKET, signPaths } from '@/services/storageService';
+import { useCollectionStore } from '@/stores/collection';
 
 export const useProjectsStore = defineStore('projects', () => {
   const configured = computed(() => isSupabaseConfigured());
-  const loading = ref(false);
-  const errorMessage = ref<string | null>(null);
-  const projects = ref<ProjectRecord[]>([]);
-  const collection = ref<CollectionItem[]>([]);
+  const collectionStore = useCollectionStore();
+  const resource = useCachedResource('projects', () => [] as ProjectRecord[], USER_TTL, listProjects);
+  const { data: projects, loading, error: errorMessage } = resource;
+  const collection = computed(() => collectionStore.items);
   const coverUrls = ref<Record<string, string>>({});
-
-  function setError(error: unknown): void {
-    errorMessage.value = error instanceof Error ? error.message : 'No se pudieron cargar los proyectos.';
+  watch(cacheScope, () => { coverUrls.value = {}; }, { flush: 'sync' });
+  let coverEpoch = 0;
+  async function refreshCovers(): Promise<void> {
+    const owner = cacheScope.value;
+    const epoch = ++coverEpoch;
+    const rows = projects.value;
+    const urls = await signPaths(PRIVATE_BUCKET, rows.flatMap((project) => project.coverStoragePath ? [project.coverStoragePath] : []));
+    if (owner !== cacheScope.value || epoch !== coverEpoch) return;
+    coverUrls.value = Object.fromEntries(rows.flatMap((project) => project.coverStoragePath && urls[project.coverStoragePath]
+      ? [[project.id, urls[project.coverStoragePath]!]] : []));
   }
 
   function miniaturesFor(projectId: string): CollectionItem[] {
@@ -36,41 +44,22 @@ export const useProjectsStore = defineStore('projects', () => {
     return projectProgress(miniaturesFor(projectId));
   }
 
+  const refreshProjects = () => resource.refresh();
   async function refresh(): Promise<void> {
-    errorMessage.value = null;
-    if (!configured.value) {
-      projects.value = [];
-      collection.value = [];
-      return;
-    }
-
-    loading.value = true;
-    try {
-      const [nextProjects, nextCollection] = await Promise.all([
-        listProjects(),
-        listCollection(),
-      ]);
-      projects.value = nextProjects;
-      collection.value = nextCollection;
-      const urls: Record<string, string> = {};
-      await Promise.all(
-        nextProjects.map(async (project) => {
-          const url = await resolveProjectCoverUrl(project);
-          if (url) {
-            urls[project.id] = url;
-          }
-        }),
-      );
-      coverUrls.value = urls;
-    } catch (error) {
-      setError(error);
-    } finally {
-      loading.value = false;
-    }
+    await Promise.all([refreshProjects(), collectionStore.refreshItems()]);
+    void refreshCovers();
   }
 
   async function loadProject(id: string): Promise<ProjectRecord | null> {
-    return getProject(id);
+    const cached = projects.value.find((project) => project.id === id);
+    if (cached && resource.fresh()) return cached;
+    try { return await getProject(id); }
+    catch (error) { if (cached) return cached; throw error; }
+  }
+
+  function upsert(project: ProjectRecord): void {
+    if (project.userId !== cacheScope.value) return;
+    resource.update((rows) => [project, ...rows.filter((row) => row.id !== project.id)]);
   }
 
   async function addProject(input: {
@@ -80,7 +69,7 @@ export const useProjectsStore = defineStore('projects', () => {
     factionId: string | null;
   }): Promise<ProjectRecord> {
     const created = await createProject(input);
-    await refresh();
+    upsert(created);
     return created;
   }
 
@@ -94,23 +83,26 @@ export const useProjectsStore = defineStore('projects', () => {
     },
   ): Promise<ProjectRecord> {
     const updated = await updateProject(id, patch);
-    await refresh();
+    upsert(updated);
+    collectionStore.updateProjectReferences(updated.id, updated.name);
     return updated;
   }
 
   async function removeProject(id: string): Promise<void> {
+    const owner = cacheScope.value;
     await deleteProject(id);
-    await refresh();
+    if (owner !== cacheScope.value) return;
+    resource.update((rows) => rows.filter((row) => row.id !== id));
+    collectionStore.updateProjectReferences(id, null);
   }
 
   async function uploadCover(id: string, file: File): Promise<void> {
-    await setProjectCover(id, file);
-    await refresh();
+    upsert(await setProjectCover(id, file));
+    void refreshCovers();
   }
 
   async function setMembership(miniatureId: string, projectId: string | null): Promise<void> {
-    await assignMiniatureToProject(miniatureId, projectId);
-    await refresh();
+    await collectionStore.saveItem(miniatureId, { projectId });
   }
 
   return {
@@ -123,6 +115,7 @@ export const useProjectsStore = defineStore('projects', () => {
     miniaturesFor,
     progressFor,
     refresh,
+    refreshProjects,
     loadProject,
     addProject,
     saveProject,

@@ -14,7 +14,7 @@
       @open-filters="filtersOpen = true"
     />
 
-    <p v-if="collectionStore.catalogError" class="ml-note">{{ collectionStore.catalogError }}</p>
+    <p v-if="catalogError" class="ml-note">{{ catalogError }}</p>
     <p v-else-if="collectionStore.errorMessage" class="ml-note">{{ collectionStore.errorMessage }}</p>
 
     <LoadFade :pending="showSkeleton">
@@ -23,14 +23,14 @@
       </template>
 
     <EmptyState
-      v-if="collectionStore.catalog.length === 0"
+      v-if="entries.length === 0 && !query.trim() && !filtersActive"
       :show-chip="false"
       :title="t('explore.emptyTitle')"
       :body="t('explore.emptyBody')"
     />
 
     <EmptyState
-      v-else-if="visibleCatalog.length === 0"
+      v-else-if="entries.length === 0"
       :show-chip="false"
       :title="t('explore.emptyFilteredTitle')"
       :body="t('explore.emptyFilteredBody')"
@@ -43,7 +43,7 @@
       :title="displayName(entry)"
       :subtitle="subtitleFor(entry)"
       :to="detailPath(entry.id)"
-      :image-src="collectionStore.catalogImageUrls[entry.id]"
+      :image-src="imageUrls[entry.id]"
       :fallback="t('collection.catalogBadge')"
       :trailing="mode === 'add' ? 'add' : 'chevron'"
       :action-label="t('catalogAdd.add')"
@@ -55,6 +55,7 @@
     <LoadMore
       v-if="hasMore"
       :label="t('explore.loadMore')"
+      :disabled="loading"
       @click="showMore"
     />
     </LoadFade>
@@ -84,7 +85,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import EmptyState from '@/components/EmptyState.vue';
@@ -95,15 +96,14 @@ import LoadFade from '@/components/LoadFade.vue';
 import LoadMore from '@/components/LoadMore.vue';
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue';
 import SearchFilterBar from '@/components/SearchFilterBar.vue';
-import { usePagedList } from '@/composables/usePagedList';
 import {
   catalogDisplayName,
   catalogSubtitle,
   DEFAULT_CATALOG_MINIATURE_FILTERS,
-  filterCatalogMiniatures,
   hasActiveCatalogFilters,
 } from '@/domain/catalog';
-import type { CatalogMiniatureOption } from '@/services/catalogLookupService';
+import { listCatalogPage, listCatalogImageUrls, type CatalogPage, type CatalogMiniatureOption } from '@/services/catalogLookupService';
+import { cacheScope, CATALOG_TTL, fetchCached, readSnapshot } from '@/services/dataCache';
 import { useAppStore } from '@/stores/app';
 import { useCollectionStore } from '@/stores/collection';
 
@@ -118,8 +118,9 @@ const props = withDefaults(
   },
 );
 
-defineEmits<{
+const emit = defineEmits<{
   add: [entry: CatalogMiniatureOption];
+  count: [total: number];
 }>();
 
 const { t } = useI18n();
@@ -151,27 +152,125 @@ const factionFilterOptions = computed<FilterSelectOption[]>(() => [
     label: locale.value === 'en' ? entry.nameEn : (entry.nameEs || entry.nameEn),
   })),
 ]);
-const visibleCatalog = computed(() =>
-  filterCatalogMiniatures(
-    collectionStore.catalog,
-    { query: query.value, game: game.value, faction: faction.value },
-    locale.value,
-  ),
-);
-const catalogFilterKey = computed(() => [query.value, game.value, faction.value]);
-const { shown: shownCatalog, hasMore, showMore } = usePagedList(visibleCatalog, catalogFilterKey);
-const showSkeleton = computed(
-  () =>
-    (collectionStore.catalogLoading || collectionStore.loading)
-    && collectionStore.catalog.length === 0,
-);
+const entries = ref<CatalogMiniatureOption[]>([]);
+const imageUrls = ref<Record<string, string>>({});
+const total = ref(0);
+const loading = ref(false);
+const catalogError = ref<string | null>(null);
+const shownCatalog = computed(() => entries.value);
+const hasMore = computed(() => entries.value.length < total.value);
+const showSkeleton = computed(() => loading.value && !entries.value.length);
+const ownedCounts = computed(() => {
+  const counts = new Map<string, number>();
+  for (const item of collectionStore.items) {
+    if (item.catalogMiniatureId) counts.set(item.catalogMiniatureId, (counts.get(item.catalogMiniatureId) ?? 0) + 1);
+  }
+  return counts;
+});
+let generation = 0;
+let timer: ReturnType<typeof setTimeout> | null = null;
+let currentKey = '';
+let imagesAt = 0;
+
+const filters = () => ({ query: query.value.trim(), game: game.value, faction: faction.value });
+const pageKey = (offset: number) => 'miniatures:' + JSON.stringify(filters()) + ':' + offset;
+
+function applyPage(page: CatalogPage, offset: number): void {
+  entries.value = offset ? [...entries.value.slice(0, offset), ...page.entries] : page.entries;
+  total.value = page.total;
+  emit('count', page.total);
+}
+
+async function loadImages(ids: string[], epoch: number): Promise<void> {
+  try {
+    const urls = await listCatalogImageUrls(ids);
+    if (generation === epoch) imageUrls.value = { ...imageUrls.value, ...urls };
+  } catch { /* Missing images must not block browsing. */ }
+}
+
+async function loadPage(offset: number): Promise<void> {
+  if (!cacheScope.value) return;
+  const epoch = generation;
+  const key = pageKey(offset);
+  const input = filters();
+  loading.value = true;
+  catalogError.value = null;
+  try {
+    const saved = readSnapshot<CatalogPage>(key);
+    if (saved) {
+      applyPage(saved.value, offset);
+      void loadImages(saved.value.entries.map((entry) => entry.id), epoch);
+    }
+    const page = await fetchCached(key, CATALOG_TTL, () => listCatalogPage(input, offset));
+    if (generation !== epoch) return;
+    applyPage(page, offset);
+    if (!saved || saved.value !== page) void loadImages(page.entries.map((entry) => entry.id), epoch);
+    imagesAt = Date.now();
+  } catch (error) {
+    if (generation === epoch) catalogError.value = error instanceof Error ? error.message : String(error);
+  } finally {
+    if (generation === epoch) loading.value = false;
+  }
+}
+
+function refresh(): void {
+  if (!collectionStore.configured || !cacheScope.value) return;
+  void collectionStore.refreshItems();
+  void collectionStore.refreshLookups();
+  const key = pageKey(0);
+  if (currentKey === key && entries.value.length && !catalogError.value) {
+    const saved = readSnapshot<CatalogPage>(key);
+    if (saved && Date.now() - saved.at < CATALOG_TTL) {
+      if (Date.now() - imagesAt >= 5 * 60_000) {
+        imageUrls.value = {};
+        void loadImages(entries.value.map((entry) => entry.id), generation);
+        imagesAt = Date.now();
+      }
+      return;
+    }
+  }
+  if (currentKey === key && loading.value) return;
+  generation++;
+  currentKey = key;
+  imageUrls.value = {};
+  void loadPage(0);
+}
+function showMore(): void {
+  if (!loading.value && hasMore.value) void loadPage(entries.value.length);
+}
+watch([query, game, faction], () => {
+  generation++;
+  entries.value = [];
+  imageUrls.value = {};
+  total.value = 0;
+  emit('count', 0);
+  loading.value = true;
+  currentKey = '';
+  if (timer) clearTimeout(timer);
+  timer = setTimeout(() => { loading.value = false; refresh(); }, 250);
+});
+watch(cacheScope, () => {
+  generation++;
+  if (timer) clearTimeout(timer);
+  entries.value = [];
+  imageUrls.value = {};
+  total.value = 0;
+  currentKey = '';
+  loading.value = false;
+  catalogError.value = null;
+  emit('count', 0);
+  refresh();
+}, { flush: 'sync' });
+onMounted(refresh);
+onUnmounted(() => { generation++; if (timer) clearTimeout(timer); });
+defineExpose({ refresh });
 
 function displayName(entry: CatalogMiniatureOption): string {
   return catalogDisplayName(entry, locale.value);
 }
 
 function subtitleFor(entry: CatalogMiniatureOption): string {
-  const owned = collectionStore.items.filter((item) => item.catalogMiniatureId === entry.id).length;
+  const owned = ownedCounts.value.get(entry.id) ?? 0;
   const subtitle = catalogSubtitle(entry, locale.value);
   if (owned === 0) {
     return subtitle;

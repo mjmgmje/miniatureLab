@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+
 import { resolveCatalogImageUrl, type CatalogAsset } from '@/services/collectionService';
 import { createCatalogSignedUrl, createPrivateSignedUrl } from '@/services/storageService';
 

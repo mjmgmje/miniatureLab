@@ -1,6 +1,6 @@
 import type { Session } from '@supabase/supabase-js';
 import { defineStore } from 'pinia';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 
 import { isSupabaseConfigured } from '@/config/publicEnv';
 import type { UserProfile } from '@/domain/profile';
@@ -17,6 +17,7 @@ import {
   subscribeToAuthChanges,
   updateOwnProfile,
 } from '@/services/authService';
+import { setCacheScope } from '@/services/dataCache';
 import { useAppStore } from '@/stores/app';
 
 export const useAuthStore = defineStore('auth', () => {
@@ -25,6 +26,7 @@ export const useAuthStore = defineStore('auth', () => {
   const busy = ref(false);
   const session = ref<Session | null>(null);
   const profile = ref<UserProfile | null>(null);
+  watch(() => session.value?.user.id ?? null, setCacheScope, { flush: 'sync' });
   const errorMessage = ref<string | null>(null);
 
   const isAuthenticated = computed(() => session.value !== null);
@@ -44,6 +46,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function applySession(nextSession: Session | null): Promise<void> {
     if (!nextSession) {
+      setCacheScope(null);
       session.value = null;
       profile.value = null;
       return;
@@ -177,6 +180,7 @@ export const useAuthStore = defineStore('auth', () => {
     errorMessage.value = null;
     try {
       await signOut();
+      setCacheScope(null);
       session.value = null;
       profile.value = null;
     } catch (error) {
@@ -206,6 +210,7 @@ export const useAuthStore = defineStore('auth', () => {
     errorMessage.value = null;
     try {
       await deleteOwnAccount();
+      setCacheScope(null);
       session.value = null;
       profile.value = null;
     } catch (error) {

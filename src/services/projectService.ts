@@ -66,14 +66,21 @@ function mapRow(row: ProjectRow): ProjectRecord {
 
 export async function listProjects(): Promise<ProjectRecord[]> {
   const supabase = requireClient();
-  const { data, error } = await supabase
-    .from('projects')
-    .select(PROJECT_SELECT)
-    .order('updated_at', { ascending: false });
-
-  throwIfError(error);
-
-  return ((data ?? []) as ProjectRow[]).map(mapRow);
+  const rows: ProjectRow[] = [];
+  const pageSize = 500;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await supabase
+      .from('projects')
+      .select(PROJECT_SELECT)
+      .order('updated_at', { ascending: false })
+      .order('id')
+      .range(offset, offset + pageSize - 1);
+    throwIfError(error);
+    const page = (data ?? []) as ProjectRow[];
+    rows.push(...page);
+    if (page.length < pageSize) break;
+  }
+  return rows.map(mapRow);
 }
 
 export async function getProject(id: string): Promise<ProjectRecord | null> {

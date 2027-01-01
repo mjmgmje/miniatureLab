@@ -80,7 +80,7 @@ const {
 } = useProjectTaxonomy(gameId, factionId);
 
 onIonViewWillEnter(() => {
-  void collectionStore.refresh();
+  void collectionStore.refreshLookups();
 });
 
 async function onSubmit(): Promise<void> {

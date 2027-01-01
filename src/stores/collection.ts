@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 
+import { useCachedResource } from '@/composables/useCachedResource';
 import { isSupabaseConfigured } from '@/config/publicEnv';
 import {
   DEFAULT_COLLECTION_FILTERS,
@@ -14,7 +15,6 @@ import type { CatalogFactionRef, CatalogGameRef,
   CollectionStatus } from '@/domain/collection';
 import {
   listCatalogImageUrls,
-  listCatalogMiniatures,
   listFactions,
   listGames,
   type CatalogMiniatureOption,
@@ -25,22 +25,20 @@ import {
   deleteCollectionItem,
   getCollectionItem,
   listCollection,
-  resolveItemImageUrl,
   updateCollectionItem,
 } from '@/services/collectionService';
+import { cacheScope, cacheGeneration, CATALOG_TTL, USER_TTL } from '@/services/dataCache';
+import { PRIVATE_BUCKET, signPaths } from '@/services/storageService';
 import { useAppStore } from '@/stores/app';
 
 export const useCollectionStore = defineStore('collection', () => {
   const configured = computed(() => isSupabaseConfigured());
-  const loading = ref(false);
-  const errorMessage = ref<string | null>(null);
-  const items = ref<CollectionItem[]>([]);
-  const games = ref<CatalogGameRef[]>([]);
-  const factions = ref<CatalogFactionRef[]>([]);
-  const catalog = ref<CatalogMiniatureOption[]>([]);
-  const catalogImageUrls = ref<Record<string, string>>({});
-  const catalogLoading = ref(false);
-  const catalogError = ref<string | null>(null);
+  const resource = useCachedResource('collection', () => [] as CollectionItem[], USER_TTL, listCollection);
+  const gameResource = useCachedResource('games', () => [] as CatalogGameRef[], CATALOG_TTL, listGames);
+  const factionResource = useCachedResource('factions', () => [] as CatalogFactionRef[], CATALOG_TTL, listFactions);
+  const { data: items, loading, error: errorMessage } = resource;
+  const games = gameResource.data;
+  const factions = factionResource.data;
   const filters = ref<CollectionFilters>({ ...DEFAULT_COLLECTION_FILTERS });
   const sort = ref<CollectionSort>('updated_at');
   const imageUrls = ref<Record<string, string>>({});
@@ -54,76 +52,79 @@ export const useCollectionStore = defineStore('collection', () => {
     );
   });
 
-  function setError(error: unknown): void {
-    errorMessage.value = error instanceof Error ? error.message : 'No se pudo cargar la colección.';
-  }
+  const imageQueue = new Map<string, CollectionItem>();
+  const imageTimes = new Map<string, number>();
+  let imageTimer: ReturnType<typeof setTimeout> | null = null;
+  watch(cacheScope, () => {
+    imageUrls.value = {};
+    imageQueue.clear();
+    imageTimes.clear();
+    if (imageTimer) clearTimeout(imageTimer);
+    imageTimer = null;
+  }, { flush: 'sync' });
 
   async function refreshLookups(): Promise<void> {
-    if (!configured.value) {
-      games.value = [];
-      factions.value = [];
-      catalog.value = [];
-      catalogImageUrls.value = {};
-      return;
-    }
-
-    const [nextGames, nextFactions, nextCatalog, nextCatalogImages] = await Promise.all([
-      listGames(),
-      listFactions(),
-      listCatalogMiniatures(),
-      listCatalogImageUrls(),
-    ]);
-    games.value = nextGames;
-    factions.value = nextFactions;
-    catalog.value = nextCatalog;
-    catalogImageUrls.value = nextCatalogImages;
+    await Promise.all([gameResource.refresh(), factionResource.refresh()]);
   }
-
-  async function refreshCatalog(): Promise<void> {
-    if (!configured.value || catalogLoading.value) {
-      return;
-    }
-    catalogLoading.value = true;
-    catalogError.value = null;
-    try {
-      await refreshLookups();
-    } catch (error) {
-      catalogError.value = error instanceof Error ? error.message : 'No se pudo cargar el catálogo.';
-    } finally {
-      catalogLoading.value = false;
-    }
+  async function refreshItems(): Promise<void> {
+    await resource.refresh();
   }
-
   async function refresh(): Promise<void> {
-    errorMessage.value = null;
-    if (!configured.value) {
-      items.value = [];
-      return;
-    }
+    await Promise.all([refreshItems(), refreshLookups()]);
+  }
 
-    loading.value = true;
+  // Batches visible cards rather than resolving the entire collection every time.
+  function requestImage(item: CollectionItem): void {
+    if (!cacheScope.value || Date.now() - (imageTimes.get(item.id) ?? 0) < 5 * 60_000) return;
+    imageQueue.set(item.id, item);
+    if (!imageTimer) imageTimer = setTimeout(() => { void flushImages(); }, 30);
+  }
+  async function flushImages(): Promise<void> {
+    imageTimer = null;
+    const epoch = cacheGeneration();
+    const owner = cacheScope.value;
+    const batch = [...imageQueue.values()];
+    imageQueue.clear();
+    if (!owner || !batch.length) return;
+    batch.forEach((item) => imageTimes.set(item.id, Date.now()));
     try {
-      items.value = await listCollection();
-      await refreshLookups();
-      const urls: Record<string, string> = {};
-      await Promise.all(
-        items.value.map(async (item) => {
-          const url = await resolveItemImageUrl(item);
-          if (url) {
-            urls[item.id] = url;
-          }
-        }),
-      );
+      const custom = await signPaths(PRIVATE_BUCKET, batch.flatMap((item) => item.customImagePath ? [item.customImagePath] : []));
+      const catalog = await listCatalogImageUrls(batch.flatMap((item) =>
+        item.catalogMiniatureId && !(item.customImagePath && custom[item.customImagePath]) ? [item.catalogMiniatureId] : []));
+      if (epoch !== cacheGeneration()) return;
+      const urls = { ...imageUrls.value };
+      for (const item of batch) {
+        const url = (item.customImagePath && custom[item.customImagePath]) || (item.catalogMiniatureId && catalog[item.catalogMiniatureId]);
+        if (url) urls[item.id] = url;
+        else { delete urls[item.id]; imageTimes.delete(item.id); }
+      }
       imageUrls.value = urls;
-    } catch (error) {
-      setError(error);
-    } finally {
-      loading.value = false;
-    }
+    } catch { if (epoch === cacheGeneration()) batch.forEach((item) => imageTimes.delete(item.id)); }
   }
 
   async function loadItem(id: string): Promise<CollectionItem | null> {
-    return getCollectionItem(id);
+    const cached = items.value.find((item) => item.id === id);
+    if (cached && resource.fresh()) return cached;
+    try { return await getCollectionItem(id); }
+    catch (error) { if (cached) return cached; throw error; }
+  }
+
+  function upsert(item: CollectionItem): void {
+    if (item.userId !== cacheScope.value) return;
+    const previous = items.value.find((row) => row.id === item.id);
+    if (previous?.customImagePath !== item.customImagePath) {
+      imageTimes.delete(item.id);
+      const urls = { ...imageUrls.value };
+      delete urls[item.id];
+      imageUrls.value = urls;
+      requestImage(item);
+    }
+    resource.update((rows) => [item, ...rows.filter((row) => row.id !== item.id)]);
+  }
+
+  function updateProjectReferences(id: string, name: string | null): void {
+    resource.update((rows) => rows.map((row) => row.projectId === id
+      ? { ...row, projectId: name === null ? null : id, projectName: name } : row));
   }
 
   async function addFromCatalog(
@@ -138,7 +139,7 @@ export const useCollectionStore = defineStore('collection', () => {
       customName,
       projectId,
     });
-    await refresh();
+    upsert(created);
     return created;
   }
 
@@ -151,7 +152,7 @@ export const useCollectionStore = defineStore('collection', () => {
     rulesheet: File | null;
   }): Promise<CollectionItem> {
     const created = await createCustomMiniature(input);
-    await refresh();
+    upsert(created);
     return created;
   }
 
@@ -170,13 +171,14 @@ export const useCollectionStore = defineStore('collection', () => {
     },
   ): Promise<CollectionItem> {
     const updated = await updateCollectionItem(id, patch);
-    await refresh();
+    upsert(updated);
     return updated;
   }
 
   async function removeItem(id: string): Promise<void> {
+    const owner = cacheScope.value;
     await deleteCollectionItem(id);
-    await refresh();
+    if (owner === cacheScope.value) resource.update((rows) => rows.filter((row) => row.id !== id));
   }
 
   function setFilters(next: Partial<CollectionFilters>): void {
@@ -194,11 +196,10 @@ export const useCollectionStore = defineStore('collection', () => {
     items,
     games,
     factions,
-    catalog,
-    catalogImageUrls,
-    catalogLoading,
-    catalogError,
-    refreshCatalog,
+    refreshLookups,
+    refreshItems,
+    requestImage,
+    updateProjectReferences,
     filters,
     sort,
     imageUrls,

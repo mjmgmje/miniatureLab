@@ -54,7 +54,7 @@
         :recipe="recipe"
         :missing="missing"
         :legacy-scheme="scheme"
-        :busy="busy"
+        :busy="busy || loading"
         @create="onCreateScheme"
         @generate="onGenerate"
         @select="onSelectScheme"
@@ -406,39 +406,48 @@ async function load(): Promise<void> {
   }
   message.value = null;
   try {
-    await Promise.all([projectsStore.refresh(), paintsStore.refresh()]);
-    item.value = await collectionStore.loadItem(id);
-    if (!item.value) {
-      return;
-    }
-    status.value = item.value.status;
-    notes.value = item.value.notes ?? '';
-    projectId.value = item.value.projectId ?? '';
-    scheme.value = item.value.customScheme ?? '';
-    imageUrl.value = item.value.customImagePath
-      ? await createPrivateSignedUrl(item.value.customImagePath)
-      : null;
-    rulesheetPath.value = item.value.customRulesheetPath ?? '';
-    rulesheetUrl.value = item.value.customRulesheetPath
-      ? await createPrivateSignedUrl(item.value.customRulesheetPath)
-      : null;
-    catalogAssets.value = item.value.catalogMiniatureId
-      ? await listCatalogAssets(item.value.catalogMiniatureId)
-      : [];
-    catalogSheet.value = item.value.catalogMiniatureId
-      ? await getCatalogSheet(item.value.catalogMiniatureId)
-      : null;
-    if (!imageUrl.value) {
-      imageUrl.value = await resolveCatalogImageUrl(catalogAssets.value);
-    }
-    await loadSchemes(id);
+    void projectsStore.refreshProjects();
+    const paintsReady = Promise.all([paintsStore.refresh(), paintsStore.refreshCatalog()]);
+    const nextItem = await collectionStore.loadItem(id);
+    if (String(route.params.id ?? '') !== id) return;
+    item.value = nextItem;
+    if (!item.value) return;
+    const current = item.value;
+    status.value = current.status;
+    notes.value = current.notes ?? '';
+    projectId.value = current.projectId ?? '';
+    scheme.value = current.customScheme ?? '';
+    rulesheetPath.value = current.customRulesheetPath ?? '';
+    imageUrl.value = null;
+    rulesheetUrl.value = null;
+    catalogAssets.value = [];
+    catalogSheet.value = null;
+    const assets = current.catalogMiniatureId ? listCatalogAssets(current.catalogMiniatureId) : Promise.resolve([]);
+    const currentRoute = () => item.value?.id === id && String(route.params.id ?? '') === id;
+    await Promise.all([
+      (async () => {
+        const custom = current.customImagePath ? await createPrivateSignedUrl(current.customImagePath) : null;
+        const url = custom || await resolveCatalogImageUrl(await assets);
+        if (currentRoute()) imageUrl.value = url;
+      })(),
+      (async () => {
+        const url = current.customRulesheetPath ? await createPrivateSignedUrl(current.customRulesheetPath) : null;
+        if (currentRoute()) rulesheetUrl.value = url;
+      })(),
+      assets.then((rows) => { if (currentRoute()) catalogAssets.value = rows; }),
+      current.catalogMiniatureId
+        ? getCatalogSheet(current.catalogMiniatureId, assets).then((sheet) => { if (currentRoute()) catalogSheet.value = sheet; })
+        : Promise.resolve(),
+      currentRoute() ? loadSchemes(id) : Promise.resolve(),
+      paintsReady,
+    ]);
   } catch (error) {
     message.value = error instanceof Error ? error.message : t('collection.loadError');
   } finally {
     loading.value = false;
   }
 
-  await applySchemeDeepLink();
+  if (String(route.params.id ?? '') === id && item.value?.id === id) await applySchemeDeepLink();
 }
 
 function onNotesChange(value: string): void {

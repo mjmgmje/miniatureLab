@@ -103,14 +103,21 @@ function mapCatalogPaint(row: CatalogPaintRow): CatalogPaint {
 
 export async function listUserPaints(): Promise<UserPaint[]> {
   const supabase = requireClient();
-  const { data, error } = await supabase
-    .from('user_paints')
-    .select(USER_PAINT_SELECT)
-    .order('updated_at', { ascending: false });
-
-  throwIfError(error);
-
-  return ((data ?? []) as UserPaintRow[]).map(mapUserPaint);
+  const rows: UserPaintRow[] = [];
+  const pageSize = 500;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await supabase
+      .from('user_paints')
+      .select(USER_PAINT_SELECT)
+      .order('updated_at', { ascending: false })
+      .order('id')
+      .range(offset, offset + pageSize - 1);
+    throwIfError(error);
+    const page = (data ?? []) as UserPaintRow[];
+    rows.push(...page);
+    if (page.length < pageSize) break;
+  }
+  return rows.map(mapUserPaint);
 }
 
 export async function getUserPaint(id: string): Promise<UserPaint | null> {

@@ -144,18 +144,20 @@ async function load(): Promise<void> {
   }
   message.value = null;
   try {
-    await Promise.all([collectionStore.refresh(), projectsStore.refresh()]);
-    entry.value = await getCatalogMiniature(id);
-    imageUrl.value = collectionStore.catalogImageUrls[id] ?? null;
+    void collectionStore.refreshItems();
+    void projectsStore.refreshProjects();
+    const nextEntry = await getCatalogMiniature(id);
+    if (String(route.params.id ?? '') !== id) return;
+    entry.value = nextEntry;
+    imageUrl.value = null;
     catalogSheet.value = null;
-    if (!entry.value) {
-      return;
-    }
-    const assets = await listCatalogAssets(entry.value.id);
-    if (!imageUrl.value) {
-      imageUrl.value = await resolveCatalogImageUrl(assets);
-    }
-    catalogSheet.value = await getCatalogSheet(entry.value.id);
+    if (!entry.value) return;
+    loading.value = false;
+    const assets = listCatalogAssets(id);
+    await Promise.all([
+      assets.then(resolveCatalogImageUrl).then((url) => { if (entry.value?.id === id) imageUrl.value = url; }),
+      getCatalogSheet(id, assets).then((sheet) => { if (entry.value?.id === id) catalogSheet.value = sheet; }),
+    ]);
   } catch (error) {
     message.value = error instanceof Error ? error.message : t('collection.loadError');
   } finally {
